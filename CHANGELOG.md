@@ -34,7 +34,7 @@ All notable changes to this project are documented here. The format follows
 - README screenshots are rendered from the real UI with anonymous sample data
   (`tools/FluentReview <dir> readme`).
 - Repository tidy-up: `.gitattributes`, merged `.gitignore`, anonymised preview
-  data, CI also builds the review tool, `bug-and-fixed-report.md` moved to `docs/`.
+  data, CI also builds the review tool.
 
 ## [1.2.1-beta.1] — 2026-11-21
 
