@@ -1,11 +1,9 @@
 using System;
 using System.Drawing;
 using System.IO;
-using System.Linq;
 using System.Reflection;
 using System.Threading;
 using System.Windows;
-using System.Windows.Markup;
 using System.Windows.Threading;
 using WinForms = System.Windows.Forms;
 
@@ -33,14 +31,6 @@ public sealed class App : System.Windows.Application
         ShutdownMode = ShutdownMode.OnExplicitShutdown;   // tray: window bisa ditutup tanpa menghentikan aplikasi
     }
 
-    /// <summary>Memuat file XAML yang tertanam di assembly (UI dibaca saat runtime, bukan dikompilasi ke BAML).</summary>
-    public static T LoadXaml<T>(string resourceName) where T : class
-    {
-        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream($"ZidWindowsApps.Resources.{resourceName}")
-                           ?? throw new FileNotFoundException("Resource tidak ditemukan: " + resourceName);
-        return (T)XamlReader.Load(stream);
-    }
-
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -58,13 +48,7 @@ public sealed class App : System.Windows.Application
 
         try
         {
-            Window window;
-            if (Environment.GetCommandLineArgs().Contains("--legacy-ui", StringComparer.OrdinalIgnoreCase))
-            {
-                Resources.MergedDictionaries.Add(LoadXaml<ResourceDictionary>("Styles.xaml"));
-                window = new MainWindow();
-            }
-            else window = new Fluent.LiveWindow();
+            Window window = new Fluent.LiveWindow();
             window.WindowState = WindowState.Maximized;
             window.StateChanged += (_, _) =>
             {

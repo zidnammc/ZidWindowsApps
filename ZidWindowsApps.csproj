@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    UI dimuat saat runtime dari Resources/*.xaml (XamlReader), bukan dikompilasi menjadi BAML.
+    UI dimuat saat runtime dari UI/Fluent/*.xaml (XamlReader), bukan dikompilasi menjadi BAML.
     Dengan begitu proyek ini bisa dibuild dengan satu perintah di Windows maupun Linux/CI
     tanpa MSBuild task XAML milik Windows.
   -->
@@ -54,8 +54,6 @@
     <Compile Remove="UI\Fluent\**\*.cs;tools\FluentReview\**\*.cs" />
     <EmbeddedResource Remove="tools\FluentReview\**\*" />
     <None Remove="tools\FluentReview\**\*" />
-    <EmbeddedResource Include="Resources\MainWindow.xaml" LogicalName="ZidWindowsApps.Resources.MainWindow.xaml" />
-    <EmbeddedResource Include="Resources\Styles.xaml" LogicalName="ZidWindowsApps.Resources.Styles.xaml" />
   </ItemGroup>
 
   <ItemGroup>

@@ -144,9 +144,9 @@ static partial class Review
     [STAThread]
     public static int Main(string[] args)
     {
-        if (args.Length != 2 || (args[1] != "before" && args[1] != "preview" && args[1] != "live" && args[1] != "readme"))
+        if (args.Length != 2 || (args[1] != "preview" && args[1] != "live" && args[1] != "readme"))
         {
-            Console.Error.WriteLine("FluentReview <output-directory> before|preview|live|readme");
+            Console.Error.WriteLine("FluentReview <output-directory> preview|live|readme");
             return 2;
         }
 
@@ -160,7 +160,7 @@ static partial class Review
             Readme(output);
         else if (args[1] == "live")
         {
-            var type = typeof(MainWindow).Assembly.GetType("ZidWindowsApps.Fluent.LiveWindow", true)!;
+            var type = typeof(App).Assembly.GetType("ZidWindowsApps.Fluent.LiveWindow", true)!;
             var w = (Window)Activator.CreateInstance(type, true)!;
             w.ShowActivated = false; w.ShowInTaskbar = false; w.WindowStartupLocation = WindowStartupLocation.Manual; w.Left = -20000; w.Show();
             var root = (FrameworkElement)w.Content;
@@ -197,32 +197,9 @@ static partial class Review
             App.Settings.DarkTheme = oldTheme;
             Call(w, "SetColors"); Call(w, "ShowPalette"); Update(w); Click(Button(w, "Tutup")); CheckFixtures(w); w.Hide();
         }
-        else if (args[1] == "before")
-        {
-            app.Resources.MergedDictionaries.Add(App.LoadXaml<ResourceDictionary>("Styles.xaml"));
-            var w = new MainWindow();
-            w.ShowActivated = false;
-            w.ShowInTaskbar = false;
-            w.WindowStartupLocation = WindowStartupLocation.Manual;
-            w.Left = -20000;
-            w.Show();
-            var tabs = (TabControl)((FrameworkElement)w.Content).FindName("MainTabs");
-            var watch = Stopwatch.StartNew();
-            while (watch.Elapsed.TotalSeconds < 8)
-            {
-                Update(w);
-                Thread.Sleep(50);
-            }
-
-            for (int i = 0; i < keys.Length; i++)
-            {
-                tabs.SelectedIndex = i;
-                Capture(w, Path.Combine(output, "before", keys[i] + ".png"));
-            }
-        }
         else
         {
-            var type = typeof(MainWindow).Assembly.GetType("ZidWindowsApps.Fluent.PreviewWindow", true)!;
+            var type = typeof(App).Assembly.GetType("ZidWindowsApps.Fluent.PreviewWindow", true)!;
             var w = (Window)Activator.CreateInstance(type, true)!;
             w.ShowActivated = false;
             w.ShowInTaskbar = false;

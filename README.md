@@ -78,8 +78,6 @@ The package is self-contained — no .NET runtime needed. Upgrading over an olde
 
 **Requirements:** Windows 10 or 11, 64-bit. Some features (Windows Update cache, HKLM entries, services, SFC/DISM) need Administrator — use **Jalankan sebagai Admin** in the title bar.
 
-The previous interface is still available: exit from the tray, then run `ZidWindowsApps.exe --legacy-ui`.
-
 ## Build from source
 
 Prerequisites: .NET SDK 8+ and [NSIS 3](https://nsis.sourceforge.io) for the installer.
@@ -102,7 +100,6 @@ Installers are written to `bin/packages/<version>/`. The first self-contained bu
 | `Models/` | Data classes |
 | `Services/` | Windows logic without UI: PowerShell, Recycle Bin, cleanup, duplicates, processes, apps, auto-start, schedule, system info |
 | `UI/Fluent/` | Fluent WPF shell (`Live/` = the app's pages; other files = Debug-only preview) |
-| `UI/MainWindow*.cs`, `Resources/` | Legacy UI (`--legacy-ui`) |
 | `installer/` | NSIS script (Modern UI 2) |
 | `launcher/` | App icon and a small native launcher for Linux/CI builds |
 | `tools/FluentReview/` | UI review and README screenshot tool |
