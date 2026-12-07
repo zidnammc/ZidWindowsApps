@@ -3,6 +3,66 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.5.0-beta] — 2026-12-07
+
+### Added
+
+- **Accurate leftover scan** modelled on Revo Uninstaller and Bulk Crap Uninstaller:
+  - A fingerprint of the app (install folders and executables) is taken right before
+    the uninstaller runs, so leftovers can still be linked to it afterwards.
+  - Every candidate gets a confidence score — **Tinggi / Sedang / Rendah** — from a
+    normalised name match (version, architecture and language removed), the
+    `Publisher\Product` location, explicit references to the install folder, and
+    penalties for generic names, publisher-only folders, and folders still used by
+    other installed apps. High-confidence items are pre-selected.
+  - New locations: Common Files, LocalLow, `AppData\Local\Programs`, Start Menu,
+    Temp, Store package data (`Packages\<family name>`), `.lnk` shortcuts (including
+    broken ones), registry `Software` keys two levels deep (+ `WOW6432Node` and
+    `VirtualStore`), App Paths, `Classes\Applications`, Run values with their
+    `StartupApproved` entries, RegisteredApplications, scheduled tasks, and services.
+  - Leftovers are scanned automatically after a successful uninstall.
+- Processes page: **Refresh** button.
+- Installer: **Buat pintasan di Desktop** checkbox on the finish page.
+- `tools/FluentReview <dir> services`: fixtures for force kill, leftover detection and
+  command-line parsing.
+
+### Changed
+
+- **Hentikan Proses / Hentikan Process Tree** now force-kill immediately
+  (TerminateProcess, with SeDebugPrivilege when running as Administrator and
+  `taskkill /F` as a fallback) and reload the process list afterwards.
+- Before uninstalling, the app's services are stopped and every process running from
+  its install folder is force-killed (previously processes were only asked to close).
+- The install folder is derived from `DisplayIcon` or the uninstaller when
+  `InstallLocation` is empty.
+- Registry, scheduled-task and service removals are backed up to `.reg` / `.xml`
+  in `%LOCALAPPDATA%\ZidWindowsApps\RegistryBackups`.
+
+### Fixed
+
+- Leftover scan found almost nothing because folder names were compared with the
+  full display name (for example `Mozilla Firefox (x64 en-US)`).
+- Store apps were always treated as uninstalled, so data of an installed Store app
+  could be offered as leftovers.
+
+### Security
+
+- Uninstall entries from HKCU (writable without admin rights) are no longer started
+  elevated.
+- Unquoted uninstaller paths are resolved from the longest existing prefix, and
+  executables in a drive root are refused (unquoted-path hijacking).
+- Commands without a full path (such as `MsiExec.exe`) are only resolved in System32;
+  PowerShell, reg, sc, schtasks and taskkill are always started from System32.
+- The scheduled cleanup only runs with highest privileges when the app is installed
+  under Program Files.
+- Leftover scanning skips junctions/symlinks and checks again right before deleting.
+- CI: read-only token, actions pinned to commit SHAs, format check.
+
+### Removed
+
+- The legacy interface (`--legacy-ui`). The argument is ignored and the Fluent UI opens.
+- Internal work notes were removed from the repository and its history.
+
 ## [1.2.2-beta] — 2026-11-22
 
 ### Fixed
@@ -95,5 +155,6 @@ First public release.
   prompts
 - Self-contained installer (NSIS), no .NET runtime needed on the target PC
 
+[1.5.0-beta]: https://github.com/zidnammc/ZidWindowsApps/releases/tag/v1.5.0-beta
 [1.2.2-beta]: https://github.com/zidnammc/ZidWindowsApps/releases/tag/v1.2.2-beta
 [1.1.0]: https://github.com/zidnammc/ZidWindowsApps/releases/tag/v1.1.0
