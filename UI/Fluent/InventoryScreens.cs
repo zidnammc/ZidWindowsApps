@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Data;
 
 namespace ZidWindowsApps.Fluent;
+
 internal sealed partial class PreviewWindow
 {
     private string processQuery = "", startupQuery = "", appQuery = "";

@@ -12,6 +12,7 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 
 namespace ZidWindowsApps.Fluent;
+
 internal sealed partial class LiveWindow : FluentWindow
 {
     private readonly HashSet<string> ready = new(), loading = new();

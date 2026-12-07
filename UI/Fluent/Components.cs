@@ -8,6 +8,7 @@ using System.Windows.Data;
 using System.Windows.Media;
 
 namespace ZidWindowsApps.Fluent;
+
 internal abstract partial class FluentWindow
 {
     protected WrapPanel Segments(IEnumerable<string> values, string selected, Action<string> select)

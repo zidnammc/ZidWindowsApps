@@ -10,6 +10,7 @@ using System.Windows.Media;
 using Microsoft.Win32;
 
 namespace ZidWindowsApps.Fluent;
+
 internal sealed partial class PreviewWindow
 {
     private bool rawReport;

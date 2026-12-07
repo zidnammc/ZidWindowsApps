@@ -11,6 +11,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace ZidWindowsApps.Fluent;
+
 internal sealed partial class PreviewWindow : FluentWindow
 {
     private readonly PreviewData data = PreviewData.Load();

@@ -6,6 +6,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 
 namespace ZidWindowsApps.Fluent;
+
 internal sealed partial class LiveWindow
 {
     private UIElement Dashboard()
