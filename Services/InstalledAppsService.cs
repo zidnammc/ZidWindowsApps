@@ -139,14 +139,16 @@ ConvertTo-Json -Compress";
         else
         {
             // Path tanpa tanda kutip yang mengandung spasi (C:\Program Files\App\unins000.exe /S):
-            // coba prefix yang makin panjang sampai ketemu file yang benar-benar ada.
+            // coba dari prefix TERPANJANG. Prefix terpendek dulu meniru celah "unquoted path" Windows
+            // (C:\Program.exe dijalankan sebagai pengganti C:\Program Files\...).
             file = ""; args = "";
-            for (int i = 0; i < command.Length; i++)
+            for (int i = command.Length; i > 0; i--)
             {
-                if (command[i] != ' ' && i != command.Length - 1) continue;
-                var candidate = (i == command.Length - 1 ? command : command[..i]).Trim();
-                if (File.Exists(candidate)) { file = candidate; args = command[candidate.Length..].Trim(); break; }
-                if (File.Exists(candidate + ".exe")) { file = candidate + ".exe"; args = command[candidate.Length..].Trim(); break; }
+                if (i != command.Length && command[i] != ' ') continue;
+                var candidate = command[..i].Trim();
+                if (candidate.Length == 0 || IsDriveRootFile(candidate)) continue;
+                if (File.Exists(candidate)) { file = candidate; args = command[i..].Trim(); break; }
+                if (File.Exists(candidate + ".exe") && !IsDriveRootFile(candidate + ".exe")) { file = candidate + ".exe"; args = command[i..].Trim(); break; }
             }
             if (file.Length == 0)
             {
@@ -163,19 +165,40 @@ ConvertTo-Json -Compress";
         return (file, args);
     }
 
+    /// <summary>File langsung di root drive (C:\x.exe): bukan lokasi uninstaller yang sah.</summary>
+    private static bool IsDriveRootFile(string path)
+    {
+        try
+        {
+            var dir = Path.GetDirectoryName(Path.GetFullPath(path));
+            return dir != null && dir.Equals(Path.GetPathRoot(dir), StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return true; }
+    }
+
     private static Process? StartUninstallProcess(InstalledApp app)
     {
         var (file, args) = SplitCommandLine(app.UninstallString);
         if (string.IsNullOrWhiteSpace(file)) throw new InvalidOperationException("Perintah uninstall tidak ditemukan.");
 
-        var rooted = Path.IsPathRooted(file);
-        if (rooted && !File.Exists(file)) throw new FileNotFoundException($"Uninstaller tidak ditemukan: {file}");
+        // Nama tanpa path (MsiExec.exe, rundll32) hanya dicari di System32, bukan di folder kerja/PATH.
+        if (!Path.IsPathRooted(file))
+        {
+            var system = Path.Combine(Environment.SystemDirectory, Path.HasExtension(file) ? file : file + ".exe");
+            if (file.IndexOfAny(new[] { '\\', '/' }) >= 0 || !File.Exists(system))
+                throw new InvalidOperationException($"Perintah uninstall tidak memakai path lengkap: {file}");
+            file = system;
+        }
+        if (!File.Exists(file)) throw new FileNotFoundException($"Uninstaller tidak ditemukan: {file}");
+        if (IsDriveRootFile(file)) throw new InvalidOperationException($"Uninstaller di root drive ditolak: {file}");
 
+        // Entri HKCU bisa ditulis program apa pun tanpa hak admin: jangan pernah dielevasi.
+        var elevate = !Admin.IsAdministrator && app.RegistryView.StartsWith("HKLM", StringComparison.Ordinal);
         var psi = new ProcessStartInfo(file, args)
         {
             UseShellExecute = true,
-            Verb = Admin.IsAdministrator ? "" : "runas",
-            WorkingDirectory = rooted ? (Path.GetDirectoryName(file) ?? "") : "",
+            Verb = elevate ? "runas" : "",
+            WorkingDirectory = Path.GetDirectoryName(file) ?? "",
         };
         return Process.Start(psi);
     }

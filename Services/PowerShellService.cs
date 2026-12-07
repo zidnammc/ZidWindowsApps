@@ -19,7 +19,8 @@ public static class PowerShellService
     public static async Task<PowerShellResult> RunAsync(string command, int timeoutSeconds = 120, CancellationToken cancellationToken = default, IProgress<string>? progress = null)
     {
         var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(Prelude + command));
-        var psi = new ProcessStartInfo("powershell.exe")
+        // Path lengkap: powershell.exe palsu di folder aplikasi/folder kerja tidak ikut terpanggil.
+        var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"))
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,

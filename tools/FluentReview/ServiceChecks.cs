@@ -10,8 +10,33 @@ static partial class Review
 {
     static void CheckServices()
     {
+        CheckCommandLines();
         CheckForceKill();
         CheckLeftovers();
+    }
+
+    static void CheckCommandLines()
+    {
+        // "<tmp>\Zid.exe" sengaja dibuat: urutan lama (prefix terpendek dulu) akan memilihnya sebagai uninstaller.
+        var root = Path.Combine(Path.GetTempPath(), "ZidWindowsApps-cmd-" + Guid.NewGuid().ToString("N"));
+        var real = Path.Combine(root, "Zid App", "sub dir", "unins000.exe");
+        var hijack = Path.Combine(root, "Zid.exe");
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(real)!);
+            File.WriteAllText(real, "");
+            File.WriteAllText(hijack, "");
+            var (file, args) = InstalledAppsService.SplitCommandLine(real + " /S /norestart");
+            Assert(file.Equals(real, StringComparison.OrdinalIgnoreCase) && args == "/S /norestart", "Unquoted path memilih " + file);
+            var quoted = InstalledAppsService.SplitCommandLine("\"" + real + "\" /S");
+            Assert(quoted.File.Equals(real, StringComparison.OrdinalIgnoreCase) && quoted.Args == "/S", "Quoted path");
+            Assert(InstalledAppsService.SplitCommandLine("MsiExec.exe /I{11111111-2222-3333-4444-555555555555}").Args.StartsWith("/X"), "MsiExec /I menjadi /X");
+            Assert(CommandLine.Executable("\"C:\\Program Files\\App\\app.exe\" --tray") == @"C:\Program Files\App\app.exe" &&
+                   CommandLine.Executable(@"C:\Program Files\App\svc.exe -k run") == @"C:\Program Files\App\svc.exe" &&
+                   CommandLine.Executable("app.exe") == "", "CommandLine.Executable");
+            Console.WriteLine("PASS command line: prefix terpanjang, kutip, MsiExec /X, exe dari perintah");
+        }
+        finally { Directory.Delete(root, true); }
     }
 
     static Process StartFixtureProcess(string exe) =>
