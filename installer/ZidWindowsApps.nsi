@@ -29,7 +29,7 @@ ManifestDPIAware true
 !endif
 
 !define APP_NAME      "ZidWindowsApps"
-!define APP_VERSION   "1.2.2 beta"
+!define APP_VERSION   "1.5.0 beta"
 !define APP_PUBLISHER "Zid"
 !define APP_EXE       "ZidWindowsApps.exe"
 !define UNINST_KEY    "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}"
@@ -48,7 +48,7 @@ InstallDir "$PROGRAMFILES64\${APP_NAME}"
 InstallDirRegKey HKLM "Software\${APP_NAME}" "InstallDir"
 BrandingText "${APP_NAME} ${APP_VERSION}"
 
-VIProductVersion "1.2.2.0"
+VIProductVersion "1.5.0.0"
 VIAddVersionKey "ProductName" "${APP_NAME}"
 VIAddVersionKey "CompanyName" "${APP_PUBLISHER}"
 VIAddVersionKey "FileDescription" "Installer ${APP_NAME}"
@@ -65,11 +65,14 @@ VIAddVersionKey "LegalCopyright" "${APP_PUBLISHER}"
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_TEXT "Jalankan ${APP_NAME}"
 !define MUI_FINISHPAGE_RUN_FUNCTION LaunchApp
+; Checkbox kedua di halaman selesai: pintasan Desktop (tercentang secara default).
+!define MUI_FINISHPAGE_SHOWREADME ""
+!define MUI_FINISHPAGE_SHOWREADME_TEXT "Buat pintasan di Desktop"
+!define MUI_FINISHPAGE_SHOWREADME_FUNCTION CreateDesktopShortcut
 
 !insertmacro MUI_PAGE_WELCOME
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE DirLeave
 !insertmacro MUI_PAGE_DIRECTORY
-!insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 
@@ -186,16 +189,15 @@ Section "${APP_NAME} (wajib)" SecMain
 !endif
 SectionEnd
 
-Section "Pintasan di Desktop" SecDesktop
+Function CreateDesktopShortcut
   CreateShortcut "$DESKTOP\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0
-SectionEnd
+FunctionEnd
 
-LangString DESC_Main    ${LANG_INDONESIAN} "File program ${APP_NAME} dan pintasan Start Menu."
-LangString DESC_Desktop ${LANG_INDONESIAN} "Tambahkan ikon ${APP_NAME} di Desktop."
-!insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecMain} $(DESC_Main)
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} $(DESC_Desktop)
-!insertmacro MUI_FUNCTION_DESCRIPTION_END
+; Instalasi senyap (/S) tidak menampilkan halaman selesai: pertahankan perilaku lama (pintasan dibuat).
+Function .onInstSuccess
+  IfSilent 0 +2
+    Call CreateDesktopShortcut
+FunctionEnd
 
 ; Jalankan tanpa hak admin installer (supaya aplikasi berjalan sebagai pengguna biasa seperti pintasan).
 Function LaunchApp

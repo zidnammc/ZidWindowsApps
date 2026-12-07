@@ -7,6 +7,7 @@ using System.Reflection;
 using System.Text.Json;
 
 namespace ZidWindowsApps.Fluent;
+
 internal sealed record ProcessRow(int Pid, string Name, double Cpu, double RamMb, string Status, string Publisher, string Path, bool IsSystem, int? ParentPid)
 {
     public bool Protected => IsSystem || Name.Equals("ZidWindowsApps.exe", StringComparison.OrdinalIgnoreCase);

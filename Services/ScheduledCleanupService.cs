@@ -1,5 +1,7 @@
 using System;
-using System.Diagnostics;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 
 namespace ZidWindowsApps;
 
@@ -7,22 +9,24 @@ public static class ScheduledCleanupService
 {
     private const string TaskName = @"ZidWindowsApps\Scheduled Safe Cleanup";
 
-    private static (int Code, string Text) Schtasks(params string[] args)
-    {
-        var psi = new ProcessStartInfo("schtasks.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (var a in args) psi.ArgumentList.Add(a);
-        using var p = Process.Start(psi)!;
-        // Baca stdout & stderr bersamaan agar tidak deadlock.
-        var stdout = p.StandardOutput.ReadToEndAsync();
-        var stderr = p.StandardError.ReadToEndAsync();
-        if (!p.WaitForExit(30000)) { try { p.Kill(true); } catch { } return (-1, "schtasks tidak merespons."); }
-        return (p.ExitCode, (stdout.Result + " " + stderr.Result).Trim());
-    }
+    private static (int Code, string Text) Schtasks(params string[] args) => SystemTool.Run("schtasks.exe", 30000, args);
 
     private static string TaskCommand()
     {
         var (file, args) = AppPaths.LaunchCommand("--scheduled-cleanup");
         return $"\"{file}\" {args}".Trim();
+    }
+
+    /// <summary>
+    /// Hak tertinggi hanya untuk program di Program Files (hanya bisa ditulis admin). Bila exe/DLL berada di folder
+    /// yang bisa ditulis pengguna biasa, task HIGHEST bisa dipakai untuk menjalankan file pengganti sebagai admin.
+    /// </summary>
+    private static bool RunsFromProtectedFolder()
+    {
+        var roots = new[] { Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86) }
+            .Where(r => r.Length > 0).ToList();
+        var files = new List<string> { AppPaths.ExecutablePath, Path.Combine(AppContext.BaseDirectory, "ZidWindowsApps.dll") };
+        return files.All(f => roots.Any(r => PathGuard.IsUnder(f, r)));
     }
 
     private static string Modifier(string frequency) => frequency.Trim().ToLowerInvariant() switch
@@ -51,11 +55,13 @@ public static class ScheduledCleanupService
                 "/TR", TaskCommand(),
                 "/SC", Modifier(frequency), "/ST", "03:00",
             };
-            if (Admin.IsAdministrator) { args.Add("/RL"); args.Add("HIGHEST"); }
+            var highest = Admin.IsAdministrator && RunsFromProtectedFolder();
+            if (highest) { args.Add("/RL"); args.Add("HIGHEST"); }
 
             var r = Schtasks(args.ToArray());
+            var note = Admin.IsAdministrator && !highest ? " Berjalan tanpa hak Administrator karena aplikasi tidak terpasang di Program Files." : "";
             return r.Code == 0
-                ? (true, $"Jadwal pembersihan aktif ({frequency}, 03:00).")
+                ? (true, $"Jadwal pembersihan aktif ({frequency}, 03:00).{note}")
                 : (false, "Gagal membuat jadwal: " + r.Text);
         }
         catch (Exception ex)

@@ -12,6 +12,7 @@ using System.Windows.Media;
 using Microsoft.Win32;
 
 namespace ZidWindowsApps.Fluent;
+
 internal sealed partial class LiveWindow
 {
     private bool rawReport;

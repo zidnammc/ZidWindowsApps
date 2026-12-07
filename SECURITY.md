@@ -4,9 +4,9 @@
 
 | Version | Supported |
 | ------- | --------- |
-| 1.2.x (beta) | ✅ |
-| 1.1.x   | ⚠️ critical fixes only |
-| < 1.1   | ❌ |
+| 1.5.x (beta) | ✅ |
+| 1.2.x (beta) | ⚠️ critical fixes only |
+| < 1.2   | ❌ |
 
 ## Reporting a vulnerability
 
@@ -23,6 +23,10 @@ Please allow reasonable time for a fix before disclosing publicly.
 
 This app intentionally performs privileged operations (uninstalling apps,
 deleting leftover files and registry keys, managing startup entries and
-services). Those actions always require user confirmation, and cleanup is
-guarded by `PathGuard`. A report is most useful when it shows a way to bypass
-those guards, or to delete or modify files outside what the user chose.
+services, force-killing processes). Those actions always require user
+confirmation. Cleanup and leftover removal are guarded by `PathGuard`, skip
+junctions/symlinks, and back up registry keys, scheduled tasks and services
+before removing them. Core Windows processes and services under the Windows
+folder are never touched. A report is most useful when it shows a way to bypass
+those guards, to get code executed with higher privileges, or to delete or
+modify files outside what the user chose.

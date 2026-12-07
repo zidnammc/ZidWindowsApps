@@ -21,3 +21,22 @@ launcher/*.res
 
 # Logs
 *.log
+
+# AI agent instructions, plans and work notes (never published)
+AGENTS.md
+AGENT.md
+CLAUDE.md
+GEMINI.md
+.devin/
+.claude/
+.cursor/
+.cursorrules
+.windsurf/
+.windsurfrules
+.codex/
+.gemini/
+.aider*
+.github/copilot-instructions.md
+.github/instructions/
+docs/ui-migration/
+docs/agent*/
