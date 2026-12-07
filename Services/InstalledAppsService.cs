@@ -16,14 +16,9 @@ public static class InstalledAppsService
     private const string UninstallPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
 
     // Nama uninstaller yang terlalu umum untuk dipakai sebagai kata kunci pencarian leftover.
-    private static readonly HashSet<string> GenericNames = new(StringComparer.OrdinalIgnoreCase)
+    internal static readonly HashSet<string> GenericNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "unins000", "unins001", "uninstall", "uninst", "uninstaller", "setup", "update", "msiexec", "installer", "remove", "install",
-    };
-
-    private static readonly HashSet<string> IgnoredRegistryKeys = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "Microsoft", "Classes", "Policies", "Windows", "Wow6432Node", "RegisteredApplications", "Clients", "ODBC", "Intel", "Nvidia Corporation",
     };
 
     // ---------------------------------------------------------------- daftar aplikasi
@@ -130,7 +125,7 @@ ConvertTo-Json -Compress";
 
     // ---------------------------------------------------------------- uninstall
 
-    private static (string File, string Args) SplitCommandLine(string command)
+    internal static (string File, string Args) SplitCommandLine(string command)
     {
         command = Environment.ExpandEnvironmentVariables(command.Trim());
         string file, args;
@@ -187,7 +182,13 @@ ConvertTo-Json -Compress";
 
     public static bool IsStillInstalled(InstalledApp app)
     {
-        if (app.IsStoreApp) return false;
+        if (app.IsStoreApp)
+        {
+            // Data paket yang masih terpasang bukan leftover: anggap masih terpasang bila pemeriksaan gagal.
+            var allUsers = Admin.IsAdministrator ? " -AllUsers" : "";
+            var r = PowerShellService.Run($"@(Get-AppxPackage -Name {PowerShellService.Quote(app.Name)}{allUsers}).Count", 60);
+            return !r.Success || !int.TryParse(r.Output.Trim(), out var count) || count > 0;
+        }
         try
         {
             var (hive, view) = app.RegistryView switch
@@ -206,15 +207,16 @@ ConvertTo-Json -Compress";
     /// <summary>
     /// Folder instalasi yang benar-benar ada. Bila InstallLocation kosong, diturunkan dari DisplayIcon atau lokasi
     /// uninstaller (bukan msiexec, folder Windows, Common Files, atau cache installer).
+    /// existingOnly=false: juga folder yang sudah terhapus (untuk mencari referensi sisa setelah uninstall).
     /// </summary>
-    public static List<string> InstallFolders(InstalledApp app)
+    public static List<string> InstallFolders(InstalledApp app, bool existingOnly = true)
     {
         var result = new List<string>();
         void Add(string? dir)
         {
             if (string.IsNullOrWhiteSpace(dir)) return;
             dir = PathGuard.Normalize(dir);
-            if (!Directory.Exists(dir) || PathGuard.IsProtected(dir) || IsSharedLocation(dir)) return;
+            if (!Path.IsPathRooted(dir) || (existingOnly && !Directory.Exists(dir)) || PathGuard.IsProtected(dir) || IsSharedLocation(dir)) return;
             if (!result.Any(r => PathGuard.IsUnder(dir, r))) result.Add(dir);
         }
 
@@ -225,7 +227,7 @@ ConvertTo-Json -Compress";
         var comma = icon.LastIndexOf(',');
         if (comma > 2 && int.TryParse(icon[(comma + 1)..].Trim(), out _)) icon = icon[..comma];
         icon = Environment.ExpandEnvironmentVariables(icon.Trim().Trim('"'));
-        if (icon.Length > 0 && Path.IsPathRooted(icon) && File.Exists(icon)) Add(Path.GetDirectoryName(icon));
+        if (icon.Length > 0 && Path.IsPathRooted(icon) && (!existingOnly || File.Exists(icon))) Add(Path.GetDirectoryName(icon));
         if (result.Count > 0) return result;
 
         var file = SplitCommandLine(app.UninstallString).File;
@@ -273,6 +275,7 @@ ConvertTo-Json -Compress";
                 : new UninstallOutcome(true, false, string.IsNullOrWhiteSpace(r.Combined) ? "Gagal menghapus aplikasi Store." : r.Combined);
         }
 
+        LeftoverService.CaptureFingerprint(app);
         StopRelatedProcesses(app);
 
         try
@@ -292,147 +295,5 @@ ConvertTo-Json -Compress";
             Thread.Sleep(2000);
         }
         return new UninstallOutcome(true, false, "Aplikasi masih terdaftar. Uninstall mungkin dibatalkan atau belum selesai.");
-    }
-
-    // ---------------------------------------------------------------- leftover
-
-    public static List<LeftoverItem> FindLeftovers(InstalledApp app, IEnumerable<string> excludedPaths)
-    {
-        var excluded = excludedPaths.ToList();
-        var names = new List<string> { app.Name.Trim() };
-        if (!app.IsStoreApp)
-        {
-            var stem = Path.GetFileNameWithoutExtension(SplitCommandLine(app.UninstallString).File);
-            if (!string.IsNullOrWhiteSpace(stem) && !GenericNames.Contains(stem)) names.Add(stem);
-        }
-        names = names.Where(n => n.Length >= 4).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var result = new List<LeftoverItem>();
-        if (names.Count == 0) return result;
-
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        void AddFolder(string path)
-        {
-            if (!seen.Add(PathGuard.Normalize(path))) return;
-            if (PathGuard.IsProtected(path) || PathGuard.IsExcluded(path, excluded)) return;
-            result.Add(new LeftoverItem { Kind = LeftoverKind.Folder, Target = path });
-        }
-
-        if (!string.IsNullOrWhiteSpace(app.InstallLocation) && Directory.Exists(app.InstallLocation))
-            AddFolder(app.InstallLocation);
-
-        var roots = new[]
-        {
-            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
-            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        }.Where(r => !string.IsNullOrEmpty(r)).Distinct(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var root in roots)
-        {
-            try
-            {
-                foreach (var dir in Directory.EnumerateDirectories(root).Take(5000))
-                {
-                    var folderName = Path.GetFileName(dir);
-                    if (names.Any(n => folderName.Contains(n, StringComparison.OrdinalIgnoreCase))) AddFolder(dir);
-                    if (result.Count >= 40) break;
-                }
-            }
-            catch { }
-        }
-
-        AddRegistryLeftovers(result, names, RegistryHive.CurrentUser, @"Software", false);
-        AddRegistryLeftovers(result, names, RegistryHive.LocalMachine, @"SOFTWARE", true);
-        AddRegistryLeftovers(result, names, RegistryHive.LocalMachine, @"SOFTWARE\WOW6432Node", true);
-        return result;
-    }
-
-    private static void AddRegistryLeftovers(List<LeftoverItem> result, List<string> names, RegistryHive hive, string parentPath, bool hklm)
-    {
-        try
-        {
-            using var baseKey = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
-            using var parent = baseKey.OpenSubKey(parentPath);
-            if (parent == null) return;
-            foreach (var sub in parent.GetSubKeyNames().Take(3000))
-            {
-                if (IgnoredRegistryKeys.Contains(sub)) continue;
-                if (!names.Any(n => sub.Contains(n, StringComparison.OrdinalIgnoreCase))) continue;
-                result.Add(new LeftoverItem { Kind = LeftoverKind.Registry, Target = parentPath + "\\" + sub, IsHklm = hklm });
-            }
-        }
-        catch { }
-    }
-
-    /// <summary>Menghapus satu leftover. File/folder -> Recycle Bin; registry -> dicadangkan ke .reg lalu dihapus.</summary>
-    public static bool TryRemoveLeftover(LeftoverItem item, out string error)
-    {
-        error = "";
-        try
-        {
-            if (item.Kind == LeftoverKind.Registry)
-                return RemoveRegistryKey(item, out error);
-
-            if (PathGuard.IsProtected(item.Target))
-            {
-                error = "Folder ini dilindungi dan tidak boleh dihapus.";
-                return false;
-            }
-            if (!File.Exists(item.Target) && !Directory.Exists(item.Target)) return true;
-            var ok = RecycleBinService.TrySend(item.Target, out var err);
-            error = err ?? "";
-            return ok;
-        }
-        catch (Exception ex)
-        {
-            error = ex.Message;
-            return false;
-        }
-    }
-
-    private static bool RemoveRegistryKey(LeftoverItem item, out string error)
-    {
-        error = "";
-        var segments = item.Target.Split('\\');
-        if (segments.Length < 2 || !segments[0].Equals("Software", StringComparison.OrdinalIgnoreCase) && !segments[0].Equals("SOFTWARE", StringComparison.OrdinalIgnoreCase))
-        {
-            error = "Key registry di luar HKCU/HKLM\\Software tidak diizinkan.";
-            return false;
-        }
-
-        // 1) cadangkan
-        Directory.CreateDirectory(AppPaths.RegistryBackupDirectory);
-        var safe = Regex.Replace(item.Target, @"[^\w\-]+", "_");
-        var backup = Path.Combine(AppPaths.RegistryBackupDirectory, $"{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}-{(item.IsHklm ? "HKLM" : "HKCU")}-{safe}.reg");
-        var psi = new ProcessStartInfo("reg.exe")
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        foreach (var a in new[] { "export", $"{(item.IsHklm ? "HKLM" : "HKCU")}\\{item.Target}", backup, "/y", item.Is32BitView ? "/reg:32" : "/reg:64" }) psi.ArgumentList.Add(a);
-        using (var p = Process.Start(psi))
-        {
-            p!.StandardOutput.ReadToEnd();
-            p.StandardError.ReadToEnd();
-            p.WaitForExit(30000);
-            if (p.ExitCode != 0 || !File.Exists(backup))
-            {
-                error = "Cadangan registry gagal dibuat, key tidak dihapus.";
-                return false;
-            }
-        }
-
-        // 2) hapus
-        using var baseKey = RegistryKey.OpenBaseKey(item.IsHklm ? RegistryHive.LocalMachine : RegistryHive.CurrentUser, item.Is32BitView ? RegistryView.Registry32 : RegistryView.Registry64);
-        var parentPath = string.Join('\\', segments[..^1]);
-        using var parent = baseKey.OpenSubKey(parentPath, writable: true);
-        if (parent == null) return true;
-        try { parent.DeleteSubKeyTree(segments[^1], throwOnMissingSubKey: false); return true; }
-        catch (UnauthorizedAccessException) { error = "Butuh hak Administrator untuk menghapus key ini."; return false; }
     }
 }

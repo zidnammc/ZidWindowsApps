@@ -57,6 +57,9 @@ public sealed class InstalledApp
     public string RegistrySubKey { get; init; } = "";
     public string RegistryKeyName => RegistrySubKey[(RegistrySubKey.LastIndexOf('\\') + 1)..];
 
+    /// <summary>Name_Version_Arch_ResourceId_PublisherId -> Name_PublisherId (nama folder data paket).</summary>
+    public string PackageFamilyName => PackageFullName.Split('_') is { Length: >= 5 } p ? p[0] + "_" + p[^1] : "";
+
     public string TypeText => IsStoreApp ? "Store" : "Desktop";
     public string Display => string.IsNullOrWhiteSpace(Version) ? Name : $"{Name} ({Version})";
 }
@@ -107,20 +110,41 @@ public sealed class CleanupItem : INotifyPropertyChanged
     }
 }
 
-public enum LeftoverKind { Folder, File, Registry }
+public enum LeftoverKind { Folder, File, RegistryKey, RegistryValue, ScheduledTask, Service }
+
+public enum LeftoverConfidence { Rendah, Sedang, Tinggi }
 
 public sealed class LeftoverItem
 {
     public LeftoverKind Kind { get; init; }
-    public string Target { get; init; } = "";      // path file/folder, atau subkey registry
+    public string Target { get; init; } = "";      // path file/folder, subkey registry, path task, atau nama service
     public bool IsHklm { get; init; }              // untuk registry
-    public bool Is32BitView { get; init; }         // untuk registry
-    public string Display => Kind switch
+    public string ValueName { get; init; } = "";   // untuk RegistryValue
+    public int Score { get; set; }
+    public string Reason { get; set; } = "";
+    public bool StillUsed { get; set; }            // folder masih dipakai aplikasi terpasang lain
+    public bool Selected { get; set; }
+
+    public LeftoverConfidence Confidence => Score >= 4 ? LeftoverConfidence.Tinggi : Score >= 2 ? LeftoverConfidence.Sedang : LeftoverConfidence.Rendah;
+
+    public string KindText => Kind switch
     {
-        LeftoverKind.Registry => $"[Registry] {(IsHklm ? "HKLM" : "HKCU")}\\{Target}  (dicadangkan ke .reg lalu dihapus)",
-        LeftoverKind.Folder => $"[Folder] {Target}",
-        _ => $"[File] {Target}",
+        LeftoverKind.Folder => "Folder",
+        LeftoverKind.File => "File",
+        LeftoverKind.RegistryKey => "Key registry",
+        LeftoverKind.RegistryValue => "Value registry",
+        LeftoverKind.ScheduledTask => "Scheduled task",
+        _ => "Service",
     };
+
+    public string Location => Kind switch
+    {
+        LeftoverKind.RegistryKey => $"{(IsHklm ? "HKLM" : "HKCU")}\\{Target}",
+        LeftoverKind.RegistryValue => $"{(IsHklm ? "HKLM" : "HKCU")}\\{Target} → {ValueName}",
+        _ => Target,
+    };
+
+    public string Display => $"[{Confidence}] {KindText} · {Location}";
 }
 
 public sealed class DuplicateGroup

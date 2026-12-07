@@ -113,6 +113,17 @@ internal sealed partial class LiveWindow
         })), Row(refresh, stop, tree))), Card(table), count);
     }
 
+    private async Task ScanLeftovers(InstalledApp app)
+    {
+        var excluded = App.Settings.ExcludedPaths.ToList();
+        var installed = apps.ToList();
+        leftovers = await Task.Run(() => LeftoverService.Find(app, excluded, installed));
+    }
+
+    private string LeftoverSummary() => leftovers.Count == 0
+        ? "Tidak ditemukan sisa yang terkait aplikasi ini."
+        : leftovers.Count + " kandidat leftover ditemukan, " + leftovers.Count(i => i.Selected) + " berkeyakinan tinggi sudah dicentang.";
+
     private async Task ReloadProcesses()
     {
         var rows = await Task.Run(() => ProcessService.GetProcesses(true));
@@ -213,15 +224,23 @@ internal sealed partial class LiveWindow
                 {
                     var outcome = await Task.Run(() => InstalledAppsService.UninstallFully(app));
                     ready.Remove("uninstaller");
-                    if (outcome.Removed)
-                    {
-                        removedApp = app;
-                        showRemoved = true;
-                        leftovers.Clear();
-                        inspected = null;
-                    }
+                    if (!outcome.Removed)
+                        return outcome.Message;
 
-                    return outcome.Message;
+                    removedApp = app;
+                    showRemoved = true;
+                    inspected = null;
+                    // Langsung pindai sisa aplikasi, seperti Revo Uninstaller setelah uninstaller bawaan selesai.
+                    try
+                    {
+                        await ScanLeftovers(app);
+                        return outcome.Message + " " + LeftoverSummary();
+                    }
+                    catch (Exception ex)
+                    {
+                        leftovers.Clear();
+                        return outcome.Message + " Pemindaian leftover gagal: " + ex.Message;
+                    }
                 }), "danger");
                 uninstall.IsEnabled = !app.Name.Contains("ZidWindowsApps", StringComparison.OrdinalIgnoreCase) && (string.IsNullOrWhiteSpace(app.InstallLocation) || !PathGuard.IsUnder(AppContext.BaseDirectory, app.InstallLocation));
                 details.Children.Add(uninstall);
@@ -232,38 +251,40 @@ internal sealed partial class LiveWindow
                 details.Children.Add(Label("Sisa file & registry", 16, true));
                 details.Children.Add(ActionButton("Pindai leftover", () => _ = Work("Mencari leftover", async (_, _) =>
                 {
-                    var excluded = App.Settings.ExcludedPaths.ToList();
-                    leftovers = await Task.Run(() => InstalledAppsService.FindLeftovers(app, excluded));
-                    return leftovers.Count + " kandidat ditemukan.";
+                    await ScanLeftovers(app);
+                    return LeftoverSummary();
                 })));
-                var selected = new List<LeftoverItem>();
-                var remove = ActionButton("Hapus leftover terpilih", () => ConfirmWork("Hapus leftover terpilih?", selected.Count + " item milik " + app.Name + ". File masuk Recycle Bin dan key registry dicadangkan ke " + AppPaths.RegistryBackupDirectory + ".", "Hapus", async (_, _) =>
+                if (leftovers.Count > 0)
+                    details.Children.Add(Label("Tinggi = terhubung jelas dengan aplikasi ini (otomatis dicentang). Periksa item Sedang dan Rendah sebelum mencentangnya.", 12, false, "Muted"));
+                var remove = ActionButton("Hapus leftover terpilih", () =>
                 {
-                    var succeeded = new List<LeftoverItem>();
-                    var failures = new List<string>();
-                    await Task.Run(() =>
+                    var chosen = leftovers.Where(i => i.Selected).ToList();
+                    var kinds = string.Join(", ", chosen.GroupBy(i => i.KindText).Select(g => g.Count() + " " + g.Key.ToLowerInvariant()));
+                    ConfirmWork("Hapus leftover terpilih?", chosen.Count + " item milik " + app.Name + " (" + kinds + "). File/folder masuk Recycle Bin; registry, task dan service dicadangkan ke " + AppPaths.RegistryBackupDirectory + ".", "Hapus", async (_, _) =>
                     {
-                        foreach (var item in selected)
-                            if (InstalledAppsService.TryRemoveLeftover(item, out var err))
-                                succeeded.Add(item);
-                            else
-                                failures.Add(err);
+                        var succeeded = new List<LeftoverItem>();
+                        var failures = new List<string>();
+                        await Task.Run(() =>
+                        {
+                            foreach (var item in chosen)
+                                if (LeftoverService.TryRemove(item, out var err))
+                                    succeeded.Add(item);
+                                else
+                                    failures.Add(item.Location + ": " + err);
+                        });
+                        leftovers.RemoveAll(succeeded.Contains);
+                        return succeeded.Count + " dihapus, " + failures.Count + " gagal. " + failures.FirstOrDefault();
                     });
-                    leftovers.RemoveAll(succeeded.Contains);
-                    return succeeded.Count + " dihapus, " + failures.Count + " gagal. " + failures.FirstOrDefault();
-                }), "danger");
-                remove.IsEnabled = false;
+                }, "danger");
+                remove.IsEnabled = leftovers.Any(i => i.Selected);
                 foreach (var item in leftovers)
                 {
-                    var b = Check("", false, v =>
+                    var b = Check("", item.Selected, v =>
                     {
-                        if (v)
-                            selected.Add(item);
-                        else
-                            selected.Remove(item);
-                        remove.IsEnabled = selected.Count > 0;
+                        item.Selected = v;
+                        remove.IsEnabled = leftovers.Any(i => i.Selected);
                     });
-                    b.Content = Label(item.Display, 12);
+                    b.Content = Stack(Label(item.Display, 12), Label(item.Reason, 11, false, "Muted"));
                     details.Children.Add(b);
                 }
 
