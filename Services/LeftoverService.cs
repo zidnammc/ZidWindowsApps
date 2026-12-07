@@ -551,8 +551,12 @@ public static class LeftoverService
                     using var cap = hive.OpenSubKey(capabilities);
                     Add(c, new LeftoverItem
                     {
-                        Kind = LeftoverKind.RegistryValue, IsHklm = hklm, Target = @"Software\RegisteredApplications", ValueName = value,
-                        Score = cap == null ? 6 : 2, Reason = cap == null ? "registrasi Default Programs tanpa aplikasi" : "registrasi Default Programs dengan nama aplikasi",
+                        Kind = LeftoverKind.RegistryValue,
+                        IsHklm = hklm,
+                        Target = @"Software\RegisteredApplications",
+                        ValueName = value,
+                        Score = cap == null ? 6 : 2,
+                        Reason = cap == null ? "registrasi Default Programs tanpa aplikasi" : "registrasi Default Programs dengan nama aplikasi",
                     });
                 }
             }
