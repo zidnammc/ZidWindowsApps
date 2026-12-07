@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 
 namespace ZidWindowsApps.Fluent;
+
 internal sealed partial class LiveWindow
 {
     protected override string NavLabel(string label) => App.Settings.Language == "en" ? label : label switch

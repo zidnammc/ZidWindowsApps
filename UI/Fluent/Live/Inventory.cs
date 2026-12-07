@@ -9,6 +9,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 
 namespace ZidWindowsApps.Fluent;
+
 internal sealed partial class LiveWindow
 {
     private LastCleanup? lastCleanup = CleanupHistory.Load();

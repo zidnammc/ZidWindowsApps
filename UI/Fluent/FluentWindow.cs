@@ -11,6 +11,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace ZidWindowsApps.Fluent;
+
 internal abstract partial class FluentWindow : Window
 {
     private sealed record Route(string Key, string Group, string Label, string Icon, string Title, string Subtitle);
