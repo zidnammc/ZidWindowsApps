@@ -54,6 +54,7 @@
     <Compile Remove="UI\Fluent\**\*.cs;tools\FluentReview\**\*.cs" />
     <EmbeddedResource Remove="tools\FluentReview\**\*" />
     <None Remove="tools\FluentReview\**\*" />
+    <InternalsVisibleTo Include="FluentReview" />
   </ItemGroup>
 
   <ItemGroup>
