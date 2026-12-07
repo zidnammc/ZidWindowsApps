@@ -73,6 +73,7 @@ public static class InstalledAppsService
                         Version = (key.GetValue("DisplayVersion") as string) ?? "",
                         Publisher = (key.GetValue("Publisher") as string) ?? "",
                         InstallLocation = ((key.GetValue("InstallLocation") as string) ?? "").Trim().Trim('"'),
+                        DisplayIcon = (key.GetValue("DisplayIcon") as string) ?? "",
                         UninstallString = uninstall,
                         SizeBytes = long.TryParse(Convert.ToString(key.GetValue("EstimatedSize")), out var kb) && kb > 0 && kb <= long.MaxValue / 1024 ? kb * 1024 : null,
                         InstallDate = DateTime.TryParseExact(Convert.ToString(key.GetValue("InstallDate")), "yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var date) ? date.ToString("dd/MM/yyyy") : "",
@@ -202,36 +203,66 @@ ConvertTo-Json -Compress";
         catch { return true; }
     }
 
-    private static void CloseRelatedProcesses(InstalledApp app, int waitSeconds)
+    /// <summary>
+    /// Folder instalasi yang benar-benar ada. Bila InstallLocation kosong, diturunkan dari DisplayIcon atau lokasi
+    /// uninstaller (bukan msiexec, folder Windows, Common Files, atau cache installer).
+    /// </summary>
+    public static List<string> InstallFolders(InstalledApp app)
     {
-        // Hanya proses yang benar-benar berjalan dari folder instalasi (bukan sekadar nama yang mirip).
-        if (string.IsNullOrWhiteSpace(app.InstallLocation) || PathGuard.IsProtected(app.InstallLocation) || !Directory.Exists(app.InstallLocation)) return;
-
-        var targets = new List<Process>();
-        foreach (var p in Process.GetProcesses())
+        var result = new List<string>();
+        void Add(string? dir)
         {
-            try
-            {
-                if (p.Id == Environment.ProcessId) { p.Dispose(); continue; }
-                var path = ProcessService.GetImagePath(p.Id);
-                if (path.Length > 0 && PathGuard.IsUnder(path, app.InstallLocation)) { targets.Add(p); continue; }
-            }
-            catch { }
-            p.Dispose();
+            if (string.IsNullOrWhiteSpace(dir)) return;
+            dir = PathGuard.Normalize(dir);
+            if (!Directory.Exists(dir) || PathGuard.IsProtected(dir) || IsSharedLocation(dir)) return;
+            if (!result.Any(r => PathGuard.IsUnder(dir, r))) result.Add(dir);
         }
 
-        try
+        Add(app.InstallLocation);
+        if (app.IsStoreApp || result.Count > 0) return result;
+
+        var icon = app.DisplayIcon.Trim();
+        var comma = icon.LastIndexOf(',');
+        if (comma > 2 && int.TryParse(icon[(comma + 1)..].Trim(), out _)) icon = icon[..comma];
+        icon = Environment.ExpandEnvironmentVariables(icon.Trim().Trim('"'));
+        if (icon.Length > 0 && Path.IsPathRooted(icon) && File.Exists(icon)) Add(Path.GetDirectoryName(icon));
+        if (result.Count > 0) return result;
+
+        var file = SplitCommandLine(app.UninstallString).File;
+        if (!Path.IsPathRooted(file) || Path.GetFileNameWithoutExtension(file).Equals("msiexec", StringComparison.OrdinalIgnoreCase)) return result;
+        var folder = Path.GetDirectoryName(file);
+        // ...\App\uninstall\unins000.exe -> folder aplikasinya ...\App
+        if (folder != null && GenericNames.Contains(Path.GetFileName(folder))) folder = Path.GetDirectoryName(folder);
+        Add(folder);
+        return result;
+    }
+
+    private static bool IsSharedLocation(string dir)
+    {
+        var data = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+        var shared = new[]
         {
-            foreach (var p in targets) { try { p.CloseMainWindow(); } catch { } }
-            var deadline = DateTime.UtcNow.AddSeconds(Math.Max(1, waitSeconds));
-            while (DateTime.UtcNow < deadline && targets.Any(p => { try { return !p.HasExited; } catch { return false; } }))
-                Thread.Sleep(300);
-        }
-        finally { foreach (var p in targets) p.Dispose(); }
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonProgramFilesX86),
+            Path.Combine(data, "Package Cache"),
+            Path.Combine(data, "Microsoft"),
+        };
+        return shared.Any(s => s.Length > 0 && PathGuard.IsUnder(dir, s));
+    }
+
+    /// <summary>Menghentikan service milik aplikasi lalu force kill semua proses yang berjalan dari folder instalasinya.</summary>
+    private static void StopRelatedProcesses(InstalledApp app)
+    {
+        var folders = InstallFolders(app);
+        if (folders.Count == 0) return;
+        foreach (var service in WindowsServices.GetWin32Services().Where(s => folders.Any(f => PathGuard.IsUnder(s.Executable, f))))
+            SystemTool.Run("sc.exe", 15000, "stop", service.Name);
+        var failed = ProcessService.KillProcessesUnder(folders);
+        if (failed.Count > 0) App.Logger.Write("Uninstall: proses gagal dihentikan: " + string.Join("; ", failed));
     }
 
     /// <summary>Menjalankan uninstaller dan memverifikasi hasilnya. Panggil dari background thread.</summary>
-    public static UninstallOutcome UninstallFully(InstalledApp app, int waitSeconds)
+    public static UninstallOutcome UninstallFully(InstalledApp app)
     {
         if (app.IsStoreApp)
         {
@@ -242,7 +273,7 @@ ConvertTo-Json -Compress";
                 : new UninstallOutcome(true, false, string.IsNullOrWhiteSpace(r.Combined) ? "Gagal menghapus aplikasi Store." : r.Combined);
         }
 
-        CloseRelatedProcesses(app, waitSeconds);
+        StopRelatedProcesses(app);
 
         try
         {

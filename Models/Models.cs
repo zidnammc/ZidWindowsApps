@@ -45,6 +45,7 @@ public sealed class InstalledApp
     public string Version { get; init; } = "";
     public string Publisher { get; init; } = "";
     public string InstallLocation { get; init; } = "";
+    public string DisplayIcon { get; init; } = "";
     public long? SizeBytes { get; init; }
     public string InstallDate { get; init; } = "";
     public string UninstallString { get; init; } = "";
@@ -54,6 +55,7 @@ public sealed class InstalledApp
     /// <summary>Untuk aplikasi Win32: lokasi key registry agar keberadaannya bisa diperiksa ulang.</summary>
     public string RegistryView { get; init; } = "";
     public string RegistrySubKey { get; init; } = "";
+    public string RegistryKeyName => RegistrySubKey[(RegistrySubKey.LastIndexOf('\\') + 1)..];
 
     public string TypeText => IsStoreApp ? "Store" : "Desktop";
     public string Display => string.IsNullOrWhiteSpace(Version) ? Name : $"{Name} ({Version})";

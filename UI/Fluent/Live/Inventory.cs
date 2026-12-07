@@ -43,16 +43,48 @@ internal sealed partial class LiveWindow
         {
             if (table.SelectedItem is not ProcessInfo proc || !Allowed(proc))
                 return;
-            ConfirmWork(tree ? "Hentikan Process Tree?" : "Hentikan Proses?", proc.Name + " · PID " + proc.Id + (tree ? " beserta seluruh subproses." : "."), "Hentikan", async (_, _) =>
+            ConfirmWork(tree ? "Hentikan Process Tree?" : "Hentikan Proses?", proc.Name + " · PID " + proc.Id + (tree ? " beserta seluruh subproses" : "") + " akan dihentikan paksa (force kill). Data yang belum disimpan akan hilang.", "Hentikan", async (_, _) =>
             {
-                await Task.Run(() => ProcessService.Kill(proc, tree));
-                ready.Remove("processes");
-                return "Proses telah berhenti.";
+                try
+                {
+                    await Task.Run(() => ProcessService.Kill(proc, tree));
+                    return proc.Name + " dihentikan paksa.";
+                }
+                finally
+                {
+                    // Berhasil atau gagal, tampilkan proses yang berjalan saat ini.
+                    try
+                    {
+                        await ReloadProcesses();
+                    }
+                    catch
+                    {
+                        ready.Remove("processes");
+                    }
+                }
             });
         }
 
         var stop = ActionButton("Hentikan Proses", () => Stop(false), "danger");
         var tree = ActionButton("Hentikan Process Tree", () => Stop(true), "danger");
+        Button? refresh = null;
+        refresh = ActionButton("Refresh", async () =>
+        {
+            refresh!.IsEnabled = false;
+            try
+            {
+                await ReloadProcesses();
+                updateProcesses?.Invoke();
+            }
+            catch (Exception ex)
+            {
+                Notify("Daftar proses tidak dapat dibaca: " + ex.Message);
+            }
+            finally
+            {
+                refresh.IsEnabled = true;
+            }
+        });
         stop.IsEnabled = tree.IsEnabled = false;
         table.SelectionChanged += (_, _) => stop.IsEnabled = tree.IsEnabled = table.SelectedItem is ProcessInfo p && Allowed(p);
         table.PreviewKeyDown += (_, e) =>
@@ -78,7 +110,14 @@ internal sealed partial class LiveWindow
         {
             processOrder = v;
             Filter();
-        })), Row(stop, tree))), Card(table), count);
+        })), Row(refresh, stop, tree))), Card(table), count);
+    }
+
+    private async Task ReloadProcesses()
+    {
+        var rows = await Task.Run(() => ProcessService.GetProcesses(true));
+        processes = rows;
+        processCount = rows.Count;
     }
 
     private UIElement Startup()
@@ -170,9 +209,9 @@ internal sealed partial class LiveWindow
                 details.Children.Add(Label(string.Join(" · ", new[] { app.SizeBytes.HasValue ? Format.Bytes(app.SizeBytes.Value) : "", app.InstallDate }.Where(x => x.Length > 0)), 12, false, "Muted"));
             if (!showRemoved)
             {
-                var uninstall = ActionButton("Uninstall Aplikasi", () => ConfirmWork("Uninstall " + app.Name + "?", app.IsStoreApp ? (AdminMode ? "Paket Store ini akan dihapus untuk semua pengguna." : "Paket Store ini akan dihapus untuk pengguna saat ini.") : "Proses dari folder instalasi akan ditutup dan uninstaller resmi akan dijalankan.", "Mulai Uninstall", async (_, _) =>
+                var uninstall = ActionButton("Uninstall Aplikasi", () => ConfirmWork("Uninstall " + app.Name + "?", app.IsStoreApp ? (AdminMode ? "Paket Store ini akan dihapus untuk semua pengguna." : "Paket Store ini akan dihapus untuk pengguna saat ini.") : "Semua proses dari folder instalasi akan dihentikan paksa (force kill), data yang belum disimpan akan hilang. Setelah itu uninstaller resmi dijalankan.", "Mulai Uninstall", async (_, _) =>
                 {
-                    var outcome = await Task.Run(() => InstalledAppsService.UninstallFully(app, 10));
+                    var outcome = await Task.Run(() => InstalledAppsService.UninstallFully(app));
                     ready.Remove("uninstaller");
                     if (outcome.Removed)
                     {
