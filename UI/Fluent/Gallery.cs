@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 
 namespace ZidWindowsApps.Fluent;
+
 internal sealed partial class PreviewWindow
 {
     protected override void ShowGallery()

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    UI dimuat saat runtime dari Resources/*.xaml (XamlReader), bukan dikompilasi menjadi BAML.
+    UI dimuat saat runtime dari UI/Fluent/*.xaml (XamlReader), bukan dikompilasi menjadi BAML.
     Dengan begitu proyek ini bisa dibuild dengan satu perintah di Windows maupun Linux/CI
     tanpa MSBuild task XAML milik Windows.
   -->
@@ -9,9 +9,9 @@
     <OutputType>WinExe</OutputType>
     <AssemblyName>ZidWindowsApps</AssemblyName>
     <RootNamespace>ZidWindowsApps</RootNamespace>
-    <Version>1.2.2-beta</Version>
-    <AssemblyVersion>1.2.2.0</AssemblyVersion>
-    <FileVersion>1.2.2.0</FileVersion>
+    <Version>1.5.0-beta</Version>
+    <AssemblyVersion>1.5.0.0</AssemblyVersion>
+    <FileVersion>1.5.0.0</FileVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
@@ -54,8 +54,7 @@
     <Compile Remove="UI\Fluent\**\*.cs;tools\FluentReview\**\*.cs" />
     <EmbeddedResource Remove="tools\FluentReview\**\*" />
     <None Remove="tools\FluentReview\**\*" />
-    <EmbeddedResource Include="Resources\MainWindow.xaml" LogicalName="ZidWindowsApps.Resources.MainWindow.xaml" />
-    <EmbeddedResource Include="Resources\Styles.xaml" LogicalName="ZidWindowsApps.Resources.Styles.xaml" />
+    <InternalsVisibleTo Include="FluentReview" />
   </ItemGroup>
 
   <ItemGroup>

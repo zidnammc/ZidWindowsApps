@@ -128,7 +128,7 @@ static partial class Review
             using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(fixtureKey)) key.SetValue("Marker", "FluentReview");
             try
             {
-                Assert(InstalledAppsService.TryRemoveLeftover(new LeftoverItem { Kind = LeftoverKind.Registry, Target = fixtureKey }, out var error), "Fixture registry backup: " + error);
+                Assert(LeftoverService.TryRemove(new LeftoverItem { Kind = LeftoverKind.RegistryKey, Target = fixtureKey }, out var error), "Fixture registry backup: " + error);
                 using var removed = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(fixtureKey);
                 Assert(removed == null, "Fixture registry removal");
                 var file = Directory.GetFiles(AppPaths.RegistryBackupDirectory, "*" + fixtureKey.Split('\\')[1] + "*.reg").Single();
@@ -144,10 +144,16 @@ static partial class Review
     [STAThread]
     public static int Main(string[] args)
     {
-        if (args.Length != 2 || (args[1] != "before" && args[1] != "preview" && args[1] != "live" && args[1] != "readme"))
+        if (args.Length != 2 || (args[1] != "preview" && args[1] != "live" && args[1] != "readme" && args[1] != "services"))
         {
-            Console.Error.WriteLine("FluentReview <output-directory> before|preview|live|readme");
+            Console.Error.WriteLine("FluentReview <output-directory> preview|live|readme|services");
             return 2;
+        }
+        if (args[1] == "services")
+        {
+            CheckServices();
+            Console.WriteLine("PASS services");
+            return 0;
         }
 
         string output = args[0];
@@ -160,7 +166,7 @@ static partial class Review
             Readme(output);
         else if (args[1] == "live")
         {
-            var type = typeof(MainWindow).Assembly.GetType("ZidWindowsApps.Fluent.LiveWindow", true)!;
+            var type = typeof(App).Assembly.GetType("ZidWindowsApps.Fluent.LiveWindow", true)!;
             var w = (Window)Activator.CreateInstance(type, true)!;
             w.ShowActivated = false; w.ShowInTaskbar = false; w.WindowStartupLocation = WindowStartupLocation.Manual; w.Left = -20000; w.Show();
             var root = (FrameworkElement)w.Content;
@@ -195,34 +201,11 @@ static partial class Review
             Call(w, "SetColors");
             foreach (var route in keys) { Call(w, "Navigate", route); WaitReady(route); Capture(w, Path.Combine(output, "live-dark", route + ".png")); }
             App.Settings.DarkTheme = oldTheme;
-            Call(w, "SetColors"); Call(w, "ShowPalette"); Update(w); Click(Button(w, "Tutup")); CheckFixtures(w); w.Hide();
-        }
-        else if (args[1] == "before")
-        {
-            app.Resources.MergedDictionaries.Add(App.LoadXaml<ResourceDictionary>("Styles.xaml"));
-            var w = new MainWindow();
-            w.ShowActivated = false;
-            w.ShowInTaskbar = false;
-            w.WindowStartupLocation = WindowStartupLocation.Manual;
-            w.Left = -20000;
-            w.Show();
-            var tabs = (TabControl)((FrameworkElement)w.Content).FindName("MainTabs");
-            var watch = Stopwatch.StartNew();
-            while (watch.Elapsed.TotalSeconds < 8)
-            {
-                Update(w);
-                Thread.Sleep(50);
-            }
-
-            for (int i = 0; i < keys.Length; i++)
-            {
-                tabs.SelectedIndex = i;
-                Capture(w, Path.Combine(output, "before", keys[i] + ".png"));
-            }
+            Call(w, "SetColors"); Call(w, "ShowPalette"); Update(w); Click(Button(w, "Tutup")); CheckFixtures(w); CheckServices(); w.Hide();
         }
         else
         {
-            var type = typeof(MainWindow).Assembly.GetType("ZidWindowsApps.Fluent.PreviewWindow", true)!;
+            var type = typeof(App).Assembly.GetType("ZidWindowsApps.Fluent.PreviewWindow", true)!;
             var w = (Window)Activator.CreateInstance(type, true)!;
             w.ShowActivated = false;
             w.ShowInTaskbar = false;

@@ -22,10 +22,12 @@ What you expected to happen.
 
 ## Environment
 
-- App version: (e.g. 1.2.2 beta — shown next to the app name)
+- App version: (e.g. 1.5.0 beta — shown next to the app name)
+- Running as Administrator: (yes / no)
 - Windows version: (e.g. Windows 11 24H2)
 - Installed from: (Release installer / built from source)
 
 ## Additional context
 
-Screenshots, logs, or anything else that helps.
+Screenshots, logs (Settings → activity log), or anything else that helps.
+For uninstall/leftover problems, include the app name and the leftover items shown.

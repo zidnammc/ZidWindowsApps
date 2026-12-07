@@ -161,7 +161,7 @@ static partial class Review
 
     static void Readme(string output)
     {
-        var type = typeof(MainWindow).Assembly.GetType("ZidWindowsApps.Fluent.LiveWindow", true)!;
+        var type = typeof(App).Assembly.GetType("ZidWindowsApps.Fluent.LiveWindow", true)!;
         var w = (Window)Activator.CreateInstance(type, true)!;
         var timer = (DispatcherTimer)type.GetField("timer", Fields)!.GetValue(w)!;
         timer.Interval = TimeSpan.FromDays(1);

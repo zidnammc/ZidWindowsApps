@@ -129,7 +129,7 @@ public static class ProcessService
     public static bool IsCritical(ProcessInfo info) => CriticalNames.Contains(info.Name);
 
     /// <summary>
-    /// tree=false: hanya proses itu (coba tutup dengan sopan dulu). tree=true: beserta seluruh proses anaknya.
+    /// Force kill (TerminateProcess) tanpa meminta proses menutup diri. tree=true: beserta seluruh proses anaknya.
     /// Melempar InvalidOperationException/TimeoutException dengan pesan yang bisa ditampilkan.
     /// </summary>
     public static void Kill(ProcessInfo info, bool tree)
@@ -147,25 +147,91 @@ public static class ProcessService
         {
             try
             {
+                if (process.HasExited) return;
                 if (!process.ProcessName.Equals(info.Name, StringComparison.OrdinalIgnoreCase) ||
                     (info.StartTime.HasValue && Math.Abs((process.StartTime - info.StartTime.Value).TotalSeconds) > 2))
                     throw new InvalidOperationException("PID ini sudah dipakai proses lain. Refresh daftar lalu coba lagi.");
-
-                if (process.HasExited) return;
-
-                if (!tree && process.CloseMainWindow() && process.WaitForExit(3000)) return;
-
-                process.Kill(entireProcessTree: tree); // sebelumnya: selalu true, sehingga "hentikan proses" ikut mematikan anak-anaknya
-                if (!process.WaitForExit(5000))
-                    throw new TimeoutException($"'{info.Name}' belum berhenti setelah 5 detik.");
             }
-            catch (InvalidOperationException ex) when (ex.Message.Contains("exited", StringComparison.OrdinalIgnoreCase) ||
-                                                       ex.Message.Contains("sudah berhenti", StringComparison.OrdinalIgnoreCase))
-            { }
-            catch (Win32Exception ex)
+            catch (Win32Exception) { } // waktu mulai tidak terbaca tanpa hak penuh; nama sudah cocok
+        }
+        ForceKill(info.Id, tree, info.Name);
+    }
+
+    private static readonly Lazy<bool> DebugMode = new(() =>
+    {
+        try { Process.EnterDebugMode(); return true; }
+        catch { return false; }
+    });
+
+    private static bool HasExited(int pid)
+    {
+        try
+        {
+            using var p = Process.GetProcessById(pid);
+            return p.HasExited;
+        }
+        catch (ArgumentException) { return true; }
+        catch (InvalidOperationException) { return true; }
+    }
+
+    /// <summary>TerminateProcess langsung; bila akses ditolak dicoba lagi lewat taskkill /F. Menunggu sampai 5 detik.</summary>
+    private static void ForceKill(int pid, bool tree, string name)
+    {
+        // SeDebugPrivilege memungkinkan admin menghentikan proses milik akun lain/SYSTEM.
+        if (Admin.IsAdministrator) _ = DebugMode.Value;
+
+        Exception? failure = null;
+        try
+        {
+            using var process = Process.GetProcessById(pid);
+            process.Kill(entireProcessTree: tree);
+            if (process.WaitForExit(5000)) return;
+        }
+        catch (ArgumentException) { return; }
+        catch (InvalidOperationException) when (HasExited(pid)) { return; }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or AggregateException) { failure = ex; }
+
+        if (HasExited(pid)) return;
+        var (code, output) = tree
+            ? SystemTool.Run("taskkill.exe", 10000, "/F", "/T", "/PID", pid.ToString())
+            : SystemTool.Run("taskkill.exe", 10000, "/F", "/PID", pid.ToString());
+        for (int i = 0; i < 25 && !HasExited(pid); i++) System.Threading.Thread.Sleep(200);
+        if (HasExited(pid)) return;
+
+        throw code != 0 || failure is Win32Exception
+            ? new InvalidOperationException($"Akses ditolak saat menghentikan '{name}'. Jalankan aplikasi sebagai Administrator lalu coba lagi. ({(output.Length > 0 ? output : failure?.Message)})")
+            : new TimeoutException($"'{name}' belum berhenti setelah dihentikan paksa.");
+    }
+
+    /// <summary>
+    /// Menghentikan paksa (beserta tree) semua proses yang file exe-nya berada di salah satu folder.
+    /// Proses inti Windows dan aplikasi ini sendiri dilewati. Mengembalikan nama proses yang gagal dihentikan.
+    /// </summary>
+    public static List<string> KillProcessesUnder(IEnumerable<string> folders)
+    {
+        var roots = folders.Where(f => !string.IsNullOrWhiteSpace(f) && !PathGuard.IsProtected(f)).ToList();
+        var failed = new List<string>();
+        if (roots.Count == 0) return failed;
+
+        foreach (var p in Process.GetProcesses())
+        {
+            using (p)
             {
-                throw new InvalidOperationException($"Akses ditolak saat menghentikan '{info.Name}'. Coba jalankan aplikasi sebagai Administrator. ({ex.Message})");
+                string name;
+                try
+                {
+                    if (p.Id == Environment.ProcessId || p.Id == 0) continue;
+                    name = p.ProcessName;
+                    if (CriticalNames.Contains(name)) continue;
+                    var path = GetImagePath(p.Id);
+                    if (path.Length == 0 || !roots.Any(r => PathGuard.IsUnder(path, r))) continue;
+                }
+                catch { continue; }
+
+                try { ForceKill(p.Id, tree: true, name); }
+                catch (Exception ex) { failed.Add($"{name} (PID {p.Id}): {ex.Message}"); }
             }
         }
+        return failed;
     }
 }

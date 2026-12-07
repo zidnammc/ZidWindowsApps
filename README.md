@@ -20,17 +20,17 @@ Processes, auto-start, uninstaller with leftover scan, junk cleanup, duplicates,
 </div>
 
 > [!NOTE]
-> **Beta.** The current release is **v1.2.2 beta**. The UI text is Indonesian; English navigation labels can be enabled in Settings, and a full English UI is on the roadmap.
+> **Beta.** The current release is **v1.5.0 beta**. The UI text is Indonesian; English navigation labels can be enabled in Settings, and a full English UI is on the roadmap.
 
 ## Features
 
 | Module | What it does |
 |---|---|
 | **Dashboard** | Health score from RAM, system-drive free space, auto-start items, and processes. Shows live CPU/RAM and your last cleanup. |
-| **Processes** | CPU, RAM, publisher, and path. Closes apps politely before killing. Critical Windows processes are protected. |
+| **Processes** | CPU, RAM, publisher, and path. **Force kill** (single process or the whole tree) with a manual Refresh; the list reloads after every kill. Critical Windows processes are protected. |
 | **Auto-start** | Enables/disables startup entries reversibly (the Task Manager `StartupApproved` mechanism), including third-party services. |
 | **Cleanup** | Per-category scan: temp files, Windows Update cache, error reports, thumbnails, Edge/Chrome cache, and old Downloads (picked one by one). Files go to the **Recycle Bin**; empty it from the same page. Optional scheduled cleanup. |
-| **Uninstaller** | Desktop and Store apps. After a successful uninstall, scans leftover files, folders, and registry keys. Registry keys are backed up to `.reg` first. |
+| **Uninstaller** | Desktop and Store apps. Processes from the install folder are force-killed first. After a successful uninstall it scans leftovers automatically — folders, shortcuts, registry keys/values, auto-start entries, scheduled tasks, and services — and rates each one **Tinggi / Sedang / Rendah** (high-confidence items are pre-selected). Everything is backed up (`.reg` / `.xml`) or sent to the Recycle Bin. |
 | **Tools** | Power plans, SHA-256 duplicate finder, battery report, Windows shortcuts. |
 | **System Info** | CPU, RAM, GPU, storage, battery, network, firmware, drivers, TPM, Secure Boot, and BitLocker. Exportable as TXT. Serial numbers are never read. |
 | **Troubleshooting** | Network/DNS, Windows Update services, BSOD history, DNS flush, SFC, DISM, and network reset. |
@@ -42,7 +42,8 @@ Press **Ctrl+K** anywhere to jump to a module.
 
 - Destructive actions (uninstall, registry deletion, disabling a service, emptying the Recycle Bin) **always ask for confirmation**.
 - Cleanup never deletes permanently — it moves files to the Recycle Bin.
-- `PathGuard` refuses container folders (Windows, Program Files, drive roots, user-profile roots) and your excluded folders.
+- `PathGuard` refuses container folders (Windows, Program Files, drive roots, user-profile roots) and your excluded folders. Junctions/symlinks are never followed or removed.
+- Leftover removal only touches app-specific registry areas, never Windows services or tasks under `\Microsoft\`.
 - Everything runs locally. No telemetry, no network calls except the diagnostics you start.
 
 ## Screenshots
@@ -70,15 +71,13 @@ Press **Ctrl+K** anywhere to jump to a module.
 
 ## Install
 
-1. Download **`ZidWindowsApps-Setup-1.2.2-beta-win-x64.exe`** (≈ 47 MB) from [Releases](https://github.com/zidnammc/ZidWindowsApps/releases).
+1. Download **`ZidWindowsApps-Setup-1.5.0-beta-win-x64.exe`** (≈ 47 MB) from [Releases](https://github.com/zidnammc/ZidWindowsApps/releases).
 2. Run it and approve the Administrator prompt. Windows SmartScreen may warn because the installer is not code-signed — choose **More info → Run anyway**.
-3. Follow the wizard (default folder `C:\Program Files\ZidWindowsApps`). The desktop shortcut is optional.
+3. Follow the wizard (default folder `C:\Program Files\ZidWindowsApps`). On the last page, tick **Buat pintasan di Desktop** to add a desktop shortcut.
 
 The package is self-contained — no .NET runtime needed. Upgrading over an older version keeps your settings. To uninstall, use **Settings → Apps → ZidWindowsApps**, or run `Uninstall.exe` in the install folder (this also removes the scheduled cleanup task).
 
 **Requirements:** Windows 10 or 11, 64-bit. Some features (Windows Update cache, HKLM entries, services, SFC/DISM) need Administrator — use **Jalankan sebagai Admin** in the title bar.
-
-The previous interface is still available: exit from the tray, then run `ZidWindowsApps.exe --legacy-ui`.
 
 ## Build from source
 
@@ -102,7 +101,6 @@ Installers are written to `bin/packages/<version>/`. The first self-contained bu
 | `Models/` | Data classes |
 | `Services/` | Windows logic without UI: PowerShell, Recycle Bin, cleanup, duplicates, processes, apps, auto-start, schedule, system info |
 | `UI/Fluent/` | Fluent WPF shell (`Live/` = the app's pages; other files = Debug-only preview) |
-| `UI/MainWindow*.cs`, `Resources/` | Legacy UI (`--legacy-ui`) |
 | `installer/` | NSIS script (Modern UI 2) |
 | `launcher/` | App icon and a small native launcher for Linux/CI builds |
 | `tools/FluentReview/` | UI review and README screenshot tool |
