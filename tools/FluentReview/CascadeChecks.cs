@@ -59,13 +59,13 @@ static partial class Review
                 found.Any(i => i.Kind == kind && i.Target.Equals(target, StringComparison.OrdinalIgnoreCase) && i.ValueName == value);
             string Dump(List<LeftoverItem> found) => string.Join(" | ", found.Select(f => f.Display + " " + f.Score));
 
-            var safe = Scan(LeftoverScanMode.Aman);
-            var moderate = Scan(LeftoverScanMode.Sedang);
-            var advanced = Scan(LeftoverScanMode.Lanjutan);
-            Assert(!Has(safe, LeftoverKind.Folder, miscProduct) && Has(moderate, LeftoverKind.Folder, miscProduct), "Item Sedang hanya di mode Sedang ke atas: " + Dump(moderate));
+            var safe = Scan(LeftoverScanMode.Cepat);
+            var moderate = Scan(LeftoverScanMode.Standar);
+            var advanced = Scan(LeftoverScanMode.Mendalam);
+            Assert(!Has(safe, LeftoverKind.Folder, miscProduct) && Has(moderate, LeftoverKind.Folder, miscProduct), "Item skor 2 hanya di mode Standar ke atas: " + Dump(moderate));
             Assert(!Has(safe, LeftoverKind.RegistryValue, muiCache, muiValue) && Has(moderate, LeftoverKind.RegistryValue, muiCache, muiValue) &&
                    Has(advanced, LeftoverKind.RegistryValue, muiCache, muiValue), "Jejak MuiCache: " + Dump(moderate));
-            Assert(!Has(moderate, LeftoverKind.RegistryKey, progId) && Has(advanced, LeftoverKind.RegistryKey, progId), "ProgID hanya di Lanjutan: " + Dump(advanced));
+            Assert(!Has(moderate, LeftoverKind.RegistryKey, progId) && Has(advanced, LeftoverKind.RegistryKey, progId), "ProgID hanya di Mendalam: " + Dump(advanced));
             var sized = moderate.First(i => i.Kind == LeftoverKind.Folder && i.Target.Equals(miscProduct, StringComparison.OrdinalIgnoreCase));
             Assert(sized.SizeBytes == 1234 && sized.Modified.HasValue && sized.SizeText.Length > 0, "Ukuran/tanggal folder: " + sized.SizeBytes);
 
@@ -75,7 +75,7 @@ static partial class Review
             using (var key = Registry.CurrentUser.OpenSubKey(muiCache)) Assert(key?.GetValue(muiValue) == null && key?.GetValueNames().Length > 0, "Value MuiCache terhapus, key MuiCache tetap");
             using (var key = Registry.CurrentUser.OpenSubKey(progId)) Assert(key == null, "ProgID terhapus");
             using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Classes")) Assert(key != null, "Software\\Classes tetap ada");
-            Console.WriteLine("PASS mode pindai: Aman < Sedang (MuiCache) < Lanjutan (ProgID), ukuran/tanggal, hapus jejak");
+            Console.WriteLine("PASS mode pindai: Cepat < Standar (MuiCache) < Mendalam (ProgID), ukuran/tanggal, hapus jejak");
 
             // ---------------- hapus berantai
             Directory.CreateDirectory(Path.Combine(chainA, product, "Cache"));
@@ -127,9 +127,9 @@ static partial class Review
                    !LeftoverService.NeedsAdmin(new LeftoverItem { Kind = LeftoverKind.RegistryKey, Target = @"Software\Vendor" }), "NeedsAdmin");
 
             // ---------------- file pending untuk instance Administrator
-            LeftoverService.SavePending(new PendingUninstall { Phase = PendingUninstall.PhaseLeftovers, App = app, Folders = { install }, Executables = { "zlcexe" }, Mode = LeftoverScanMode.Lanjutan, Selected = { "Folder|U|x|" } });
+            LeftoverService.SavePending(new PendingUninstall { Phase = PendingUninstall.PhaseLeftovers, App = app, Folders = { install }, Executables = { "zlcexe" }, Mode = LeftoverScanMode.Mendalam, Selected = { "Folder|U|x|" } });
             var pending = LeftoverService.TakePending(out var notice);
-            Assert(pending != null && pending.App.Name == app.Name && pending.App.RegistrySubKey == app.RegistrySubKey && pending.Mode == LeftoverScanMode.Lanjutan &&
+            Assert(pending != null && pending.App.Name == app.Name && pending.App.RegistrySubKey == app.RegistrySubKey && pending.Mode == LeftoverScanMode.Mendalam &&
                    pending.Folders.Single() == install && pending.Selected.Single() == "Folder|U|x|" && notice.Length == 0, "Pending bolak-balik");
             Assert(!File.Exists(AppPaths.PendingUninstallFile) && LeftoverService.TakePending(out _) == null, "Pending dihapus setelah dibaca");
             LeftoverService.SavePending(new PendingUninstall { App = app });

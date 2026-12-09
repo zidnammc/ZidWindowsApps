@@ -49,7 +49,7 @@ static partial class Review
             };
             LeftoverService.CaptureFingerprint(app);
             Directory.Delete(install, true);
-            var found = LeftoverService.Find(app, Array.Empty<string>(), Array.Empty<InstalledApp>(), LeftoverScanMode.Lanjutan);
+            var found = LeftoverService.Find(app, Array.Empty<string>(), Array.Empty<InstalledApp>(), LeftoverScanMode.Mendalam);
             Assert(found.Where(i => i.Kind is LeftoverKind.Folder or LeftoverKind.File).All(i => !PathGuard.IsSystemOwned(i.Target) && !i.Target.Contains(@"Common Files\System", StringComparison.OrdinalIgnoreCase)),
                 "Folder sistem Windows diusulkan: " + string.Join(" | ", found.Select(f => f.Display)));
             Assert(!LeftoverService.TryRemove(new LeftoverItem { Kind = LeftoverKind.Folder, Target = Path.Combine(programFiles, "Common Files", "System") }, out _),
