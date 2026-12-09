@@ -3,6 +3,28 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.6.1-beta] — 2026-12-09
+
+### Fixed
+
+- **Advanced scan could offer Windows folders as leftovers.** `Common Files\System` (ADO/OLE DB
+  components used by Windows) was offered for Lenovo Vantage because one of its executables had
+  "System" in its name. Windows refused the deletion, but the folder should never have been
+  listed. Folders owned by Windows are now always protected, including everything inside them:
+  `Common Files\System`, `Microsoft Shared`, `Services`, Windows Defender/Mail/Media Player/NT,
+  `WindowsApps`, `ProgramData\Microsoft`, `Package Cache`, `AppData\…\Microsoft` and Temp. App
+  shortcuts in the Start Menu can still be cleaned. Generic words (system, core, framework,
+  services, drivers, …) no longer count as a name match.
+- Recycle Bin errors are explained, for example "access denied" instead of "code 0x78".
+
+### Added
+
+- **Restore backups.** Settings has a new "Cadangan registry & task" card that lists every backup
+  made before a registry key, service or scheduled task was removed, and a **Restore selected**
+  button. `.reg` files are imported again and tasks are recreated. HKLM keys and services need
+  Administrator rights.
+- Backups are kept for **30 days** and older ones are deleted automatically when the app starts.
+
 ## [1.6.0-beta] — 2026-12-09
 
 ### Added
@@ -195,6 +217,7 @@ First public release.
   prompts
 - Self-contained installer (NSIS), no .NET runtime needed on the target PC
 
+[1.6.1-beta]: https://github.com/zidnammc/ZidWindowsApps/releases/tag/v1.6.1-beta
 [1.6.0-beta]: https://github.com/zidnammc/ZidWindowsApps/releases/tag/v1.6.0-beta
 [1.5.0-beta]: https://github.com/zidnammc/ZidWindowsApps/releases/tag/v1.5.0-beta
 [1.2.2-beta]: https://github.com/zidnammc/ZidWindowsApps/releases/tag/v1.2.2-beta
