@@ -20,7 +20,7 @@ Processes, auto-start, uninstaller with leftover scan, junk cleanup, duplicates,
 </div>
 
 > [!NOTE]
-> **Beta.** The current release is **v1.5.0 beta**. The UI text is Indonesian; English navigation labels can be enabled in Settings, and a full English UI is on the roadmap.
+> **Beta.** The current release is **v1.6.0 beta**. The UI text is Indonesian; English navigation labels can be enabled in Settings, and a full English UI is on the roadmap.
 
 ## Features
 
@@ -30,7 +30,7 @@ Processes, auto-start, uninstaller with leftover scan, junk cleanup, duplicates,
 | **Processes** | CPU, RAM, publisher, and path. **Force kill** (single process or the whole tree) with a manual Refresh; the list reloads after every kill. Critical Windows processes are protected. |
 | **Auto-start** | Enables/disables startup entries reversibly (the Task Manager `StartupApproved` mechanism), including third-party services. |
 | **Cleanup** | Per-category scan: temp files, Windows Update cache, error reports, thumbnails, Edge/Chrome cache, and old Downloads (picked one by one). Files go to the **Recycle Bin**; empty it from the same page. Optional scheduled cleanup. |
-| **Uninstaller** | Desktop and Store apps. Processes from the install folder are force-killed first. After a successful uninstall it scans leftovers automatically — folders, shortcuts, registry keys/values, auto-start entries, scheduled tasks, and services — and rates each one **Tinggi / Sedang / Rendah** (high-confidence items are pre-selected). Everything is backed up (`.reg` / `.xml`) or sent to the Recycle Bin. |
+| **Uninstaller** | Desktop and Store apps, in a Revo-style wizard: processes from the install folder are force-killed, the app's own uninstaller runs, then you pick a scan mode (**Aman / Sedang / Lanjutan**). Leftover registry items appear in a tree with cascading checkboxes; leftover files and folders in a list with size and date. Each item is rated **Tinggi / Sedang / Rendah** (high-confidence items are pre-selected). Deleting a leftover also removes parent folders and registry keys that become empty. Everything is backed up (`.reg` / `.xml`) or sent to the Recycle Bin, and items that need Administrator rights can be resumed after relaunching as Administrator. |
 | **Tools** | Power plans, SHA-256 duplicate finder, battery report, Windows shortcuts. |
 | **System Info** | CPU, RAM, GPU, storage, battery, network, firmware, drivers, TPM, Secure Boot, and BitLocker. Exportable as TXT. Serial numbers are never read. |
 | **Troubleshooting** | Network/DNS, Windows Update services, BSOD history, DNS flush, SFC, DISM, and network reset. |
@@ -71,7 +71,7 @@ Press **Ctrl+K** anywhere to jump to a module.
 
 ## Install
 
-1. Download **`ZidWindowsApps-Setup-1.5.0-beta-win-x64.exe`** (≈ 47 MB) from [Releases](https://github.com/zidnammc/ZidWindowsApps/releases).
+1. Download **`ZidWindowsApps-Setup-1.6.0-beta-win-x64.exe`** (≈ 47 MB) from [Releases](https://github.com/zidnammc/ZidWindowsApps/releases).
 2. Run it and approve the Administrator prompt. Windows SmartScreen may warn because the installer is not code-signed — choose **More info → Run anyway**.
 3. Follow the wizard (default folder `C:\Program Files\ZidWindowsApps`). On the last page, tick **Buat pintasan di Desktop** to add a desktop shortcut.
 

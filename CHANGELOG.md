@@ -3,6 +3,46 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.6.0-beta] — 2026-12-09
+
+### Added
+
+- **Revo-style uninstall wizard.**
+  - Step 1 runs the analysis and the app's own uninstaller, with a status for each stage
+    (fingerprint, force-kill services and processes, uninstaller, verification).
+  - You then pick a scan mode: **Aman** (only clearly connected leftovers), **Sedang**
+    (recommended) or **Lanjutan** (thorough).
+  - Leftover registry items are shown as a tree (Computer → HKCU/HKLM → … → keys and values,
+    services, scheduled tasks). Checking a parent checks everything below it, and items that
+    will be deleted are shown in bold.
+  - Leftover files and folders are shown in a list (path, size, date, confidence, reason) or as
+    a tree, with the total size of the selection.
+- **Chained removal.** Deleting a leftover folder or registry key also removes parent folders and
+  keys that become empty (for example `Program Files\Vendor`, `AppData\Local\Vendor`,
+  `Start Menu\Programs\Vendor`, `HKCU\Software\Vendor`). It never goes above the scanned
+  locations and never touches folders of other installed apps. Parent keys are backed up first.
+- New leftover sources:
+  - Moderate mode: executable traces in the registry (MuiCache, Compatibility Assistant,
+    AppCompat Layers, Explorer FeatureUsage).
+  - Advanced mode: file associations/ProgIDs that start the app, and Windows Installer folders.
+- Leftovers that need Administrator rights (Program Files, ProgramData, HKLM, services) can be
+  resumed: ZidWindowsApps relaunches as Administrator, scans again with the same mode and
+  restores your selection. You can also delete only the items that do not need Administrator
+  rights.
+
+### Changed
+
+- The Uninstaller page opens the wizard instead of the old flat leftover list.
+
+### Security
+
+- The Administrator instance never trusts a list of items from disk. The pending file only holds
+  the app identity, fingerprint, mode and selection, expires after 15 minutes and is deleted after
+  it is read. Leftovers are always scanned again and deletion still needs your confirmation.
+- Store package data is never offered while a package of the same family is installed.
+- ProgID removal is limited to app ProgIDs. Extensions, CLSID/TypeLib/AppID, shell classes,
+  protocols and `Microsoft.*`/`Windows.*`/AppX entries are refused.
+
 ## [1.5.0-beta] — 2026-12-07
 
 ### Added
@@ -155,6 +195,7 @@ First public release.
   prompts
 - Self-contained installer (NSIS), no .NET runtime needed on the target PC
 
+[1.6.0-beta]: https://github.com/zidnammc/ZidWindowsApps/releases/tag/v1.6.0-beta
 [1.5.0-beta]: https://github.com/zidnammc/ZidWindowsApps/releases/tag/v1.5.0-beta
 [1.2.2-beta]: https://github.com/zidnammc/ZidWindowsApps/releases/tag/v1.2.2-beta
 [1.1.0]: https://github.com/zidnammc/ZidWindowsApps/releases/tag/v1.1.0
