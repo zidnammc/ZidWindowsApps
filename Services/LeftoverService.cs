@@ -23,7 +23,7 @@ public sealed class UninstallFingerprint
 /// Pencarian sisa aplikasi setelah uninstall. Metodenya mengambil jejak sebelum uninstall dan diadaptasi dari
 /// Bulk Crap Uninstaller (skor keyakinan dari kecocokan nama, lokasi publisher, koneksi eksplisit dan penalti).
 /// </summary>
-public static class LeftoverService
+public static partial class LeftoverService
 {
     private static readonly ConditionalWeakTable<InstalledApp, UninstallFingerprint> Fingerprints = new();
 
@@ -89,6 +89,7 @@ public static class LeftoverService
         public List<string> OtherFolders = new();              // folder aplikasi lain yang masih terpasang
         public HashSet<string> OtherNames = new(StringComparer.OrdinalIgnoreCase);
         public List<string> Excluded = new();
+        public LeftoverScanMode Mode = LeftoverScanMode.Sedang;
         public List<LeftoverItem> Items = new();
         public HashSet<string> Seen = new(StringComparer.OrdinalIgnoreCase);
     }
@@ -192,15 +193,19 @@ public static class LeftoverService
 
     // ------------------------------------------------------------------ pemindaian
 
-    /// <summary>Cari sisa aplikasi yang sudah di-uninstall. Panggil dari background thread.</summary>
-    public static List<LeftoverItem> Find(InstalledApp app, IEnumerable<string> excludedPaths, IEnumerable<InstalledApp> installedApps)
+    /// <summary>
+    /// Cari sisa aplikasi yang sudah di-uninstall. Panggil dari background thread.
+    /// Aman: hanya yang terhubung jelas (skor ≥4). Sedang: + skor ≥2 dan jejak exe di registry.
+    /// Lanjutan: + kecocokan lemah (skor ≥0), asosiasi file/ProgID dan folder Windows Installer.
+    /// </summary>
+    public static List<LeftoverItem> Find(InstalledApp app, IEnumerable<string> excludedPaths, IEnumerable<InstalledApp> installedApps, LeftoverScanMode mode = LeftoverScanMode.Sedang)
     {
         if (InstalledAppsService.IsStillInstalled(app))
             throw new InvalidOperationException("Aplikasi masih terpasang. Leftover hanya dicari setelah uninstall benar-benar selesai.");
 
         var others = installedApps.Where(a => !ReferenceEquals(a, app) &&
             !(a.Name == app.Name && a.RegistrySubKey == app.RegistrySubKey && a.PackageFullName == app.PackageFullName)).ToList();
-        var c = new Context { App = app, Excluded = excludedPaths.ToList() };
+        var c = new Context { App = app, Excluded = excludedPaths.ToList(), Mode = mode };
         Fingerprints.TryGetValue(app, out var print);
 
         var display = NormalizeName(app.Name);
@@ -235,13 +240,45 @@ public static class LeftoverService
             ScanRegistryEntries(c);
             ScanScheduledTasks(c);
             ScanServices(c);
+            if (mode >= LeftoverScanMode.Sedang) ScanExeTraces(c);
+            if (mode == LeftoverScanMode.Lanjutan)
+            {
+                ScanProgIds(c);
+                ScanInstallerFolders(c);
+            }
         }
 
+        var minimum = mode switch { LeftoverScanMode.Aman => 4, LeftoverScanMode.Sedang => 2, _ => 0 };
         // Anak dari folder/key yang sudah terdaftar tidak perlu ditampilkan terpisah.
-        var items = c.Items;
+        var items = c.Items.Where(i => i.Score >= minimum).ToList();
         var result = items.Where(i => !items.Any(p => p != i && Contains(p, i))).ToList();
-        foreach (var i in result) i.Selected = i.Confidence == LeftoverConfidence.Tinggi && !i.StillUsed;
-        return result.OrderByDescending(i => i.Score).ThenBy(i => i.Kind).ThenBy(i => i.Target, StringComparer.OrdinalIgnoreCase).Take(200).ToList();
+        foreach (var i in result)
+        {
+            i.Selected = i.Confidence == LeftoverConfidence.Tinggi && !i.StillUsed;
+            if (i.Kind is LeftoverKind.Folder or LeftoverKind.File) FillSize(i);
+        }
+        return result.OrderByDescending(i => i.Score).ThenBy(i => i.Kind).ThenBy(i => i.Target, StringComparer.OrdinalIgnoreCase).Take(300).ToList();
+    }
+
+    /// <summary>Ukuran (folder: total isi, maks. 100.000 file, tanpa junction) dan tanggal terakhir diubah.</summary>
+    private static void FillSize(LeftoverItem item)
+    {
+        try
+        {
+            if (File.Exists(item.Target))
+            {
+                var file = new FileInfo(item.Target);
+                item.SizeBytes = file.Length;
+                item.Modified = file.LastWriteTime;
+                return;
+            }
+            if (!Directory.Exists(item.Target)) return;
+            var dir = new DirectoryInfo(item.Target);
+            item.Modified = dir.LastWriteTime;
+            var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
+            item.SizeBytes = dir.EnumerateFiles("*", options).Take(100_000).Sum(f => f.Length);
+        }
+        catch { }
     }
 
     private static bool Contains(LeftoverItem parent, LeftoverItem child)
@@ -602,6 +639,101 @@ ConvertTo-Json -Compress";
                 Add(c, new LeftoverItem { Kind = LeftoverKind.Service, Target = service.Name, Score = r.Score, Reason = $"service \"{service.DisplayName}\" {r.Reason}" });
     }
 
+    // ------------------------------------------------------------------ jejak exe, asosiasi file, Windows Installer
+
+    // Windows mencatat exe yang pernah dijalankan dengan nama value = path exe (jejak yang tertinggal setelah aplikasi dihapus).
+    private static readonly (bool Hklm, string Path)[] ExeTraceKeys =
+    {
+        (false, @"Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache"),
+        (false, @"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Compatibility Assistant\Store"),
+        (false, @"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers"),
+        (true, @"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers"),
+        (false, @"Software\Microsoft\Windows\CurrentVersion\Explorer\FeatureUsage\AppSwitched"),
+        (false, @"Software\Microsoft\Windows\CurrentVersion\Explorer\FeatureUsage\ShowJumpView"),
+        (false, @"Software\Microsoft\Windows\CurrentVersion\Explorer\FeatureUsage\AppBadgeUpdated"),
+        (false, @"Software\Microsoft\Windows\CurrentVersion\Explorer\FeatureUsage\AppLaunch"),
+    };
+
+    private const string InstallerFoldersKey = @"Software\Microsoft\Windows\CurrentVersion\Installer\Folders";
+    private static readonly Regex TraceSuffix = new(@"\.(FriendlyAppName|ApplicationCompany)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>Skor sebuah path exe: di folder instalasi (10) atau exe aplikasi yang sudah terhapus (6).</summary>
+    private static (int Score, string Reason)? RateExePath(Context c, string exe)
+    {
+        if (!Path.IsPathRooted(exe) || PathGuard.IsUnder(exe, Environment.GetFolderPath(Environment.SpecialFolder.Windows))) return null;
+        if (UnderKnown(c, exe)) return (10, "exe dari folder instalasi");
+        if (!File.Exists(exe) && c.Executables.Contains(Path.GetFileNameWithoutExtension(exe))) return (6, "exe aplikasi yang sudah terhapus");
+        return null;
+    }
+
+    private static void ScanExeTraces(Context c)
+    {
+        foreach (var (hklm, path) in ExeTraceKeys)
+        {
+            try
+            {
+                using var hive = Hive(hklm);
+                using var key = hive.OpenSubKey(path);
+                if (key == null) continue;
+                foreach (var name in key.GetValueNames())
+                    if (RateExePath(c, TraceSuffix.Replace(name, "")) is { } r)
+                        Add(c, new LeftoverItem { Kind = LeftoverKind.RegistryValue, IsHklm = hklm, Target = path, ValueName = name, Score = r.Score, Reason = "jejak " + r.Reason });
+            }
+            catch { }
+        }
+    }
+
+    private static readonly HashSet<string> ProtectedProgIds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "*", "CLSID", "Interface", "TypeLib", "AppID", "Applications", "Installer", "Directory", "Drive", "Folder", "AllFilesystemObjects",
+        "exefile", "lnkfile", "htmlfile", "batfile", "cmdfile", "comfile", "regfile", "txtfile", "http", "https", "mailto", "ftp", "file",
+        "InternetShortcut", "Network", "Printers", "Local Settings", "VirtualStore", "SystemFileAssociations", "MIME", "Unknown",
+        "WOW6432Node", "PackagedCom", "ActivatableClasses", "Extensions", "DesktopBackground", "Component Categories",
+    };
+
+    /// <summary>ProgID milik aplikasi (bukan ekstensi .ext, bukan kunci sistem/Microsoft/Windows/AppX/GUID).</summary>
+    internal static bool IsDeletableProgId(string name) =>
+        name.Length > 1 && !name.StartsWith('.') && !name.StartsWith('{') && !ProtectedProgIds.Contains(name) &&
+        !name.StartsWith("Microsoft.", StringComparison.OrdinalIgnoreCase) && !name.StartsWith("Windows.", StringComparison.OrdinalIgnoreCase) &&
+        !name.StartsWith("ms-", StringComparison.OrdinalIgnoreCase) && !name.StartsWith("AppX", StringComparison.OrdinalIgnoreCase);
+
+    private static void ScanProgIds(Context c)
+    {
+        if (c.KnownFolders.Count == 0 && c.Executables.Count == 0) return;
+        foreach (var hklm in new[] { false, true })
+        {
+            try
+            {
+                using var hive = Hive(hklm);
+                using var classes = hive.OpenSubKey(@"Software\Classes");
+                if (classes == null) continue;
+                foreach (var name in classes.GetSubKeyNames().Take(30000))
+                {
+                    if (!IsDeletableProgId(name)) continue;
+                    using var command = classes.OpenSubKey(name + @"\shell\open\command");
+                    if (command?.GetValue("") is not string text || RateExePath(c, CommandLine.Executable(text)) is not { } r) continue;
+                    Add(c, new LeftoverItem { Kind = LeftoverKind.RegistryKey, IsHklm = hklm, Target = @"Software\Classes\" + name, Score = r.Score, Reason = "asosiasi file/ProgID yang menjalankan " + r.Reason });
+                }
+            }
+            catch { }
+        }
+    }
+
+    private static void ScanInstallerFolders(Context c)
+    {
+        if (c.KnownFolders.Count == 0) return;
+        try
+        {
+            using var hive = Hive(true);
+            using var key = hive.OpenSubKey(InstallerFoldersKey);
+            if (key == null) return;
+            foreach (var name in key.GetValueNames())
+                if (UnderKnown(c, name.TrimEnd('\\')) && !Directory.Exists(name))
+                    Add(c, new LeftoverItem { Kind = LeftoverKind.RegistryValue, IsHklm = true, Target = InstallerFoldersKey, ValueName = name, Score = 6, Reason = "folder Windows Installer milik aplikasi yang sudah terhapus" });
+        }
+        catch { }
+    }
+
     // ------------------------------------------------------------------ penghapusan
 
     private static readonly HashSet<string> ProtectedSoftwareKeys = new(StringComparer.OrdinalIgnoreCase)
@@ -609,7 +741,8 @@ ConvertTo-Json -Compress";
         "Microsoft", "Classes", "Policies", "Wow6432Node", "Windows", "RegisteredApplications", "Clients", "ODBC",
     };
 
-    private static readonly string[] DeletableValueParents = { RunKey, RunKeyWow, @"Software\RegisteredApplications" };
+    private static readonly string[] DeletableValueParents =
+        new[] { RunKey, RunKeyWow, @"Software\RegisteredApplications", InstallerFoldersKey }.Concat(ExeTraceKeys.Select(k => k.Path)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
     /// <summary>Hanya Software\&lt;vendor&gt;\…, versi WOW6432Node/VirtualStore-nya, App Paths\&lt;exe&gt;, dan Classes\Applications\&lt;exe&gt;.</summary>
     internal static bool IsDeletableKey(string path)
@@ -622,6 +755,7 @@ ConvertTo-Json -Compress";
                 return IsDeletableKey("Software\\" + rest[prefix.Length..]);
         if (s.Length == 6 && rest.StartsWith(@"Microsoft\Windows\CurrentVersion\App Paths\", StringComparison.OrdinalIgnoreCase)) return true;
         if (s.Length == 4 && rest.StartsWith(@"Classes\Applications\", StringComparison.OrdinalIgnoreCase)) return true;
+        if (s.Length == 3 && s[1].Equals("Classes", StringComparison.OrdinalIgnoreCase)) return IsDeletableProgId(s[2]);
         return !ProtectedSoftwareKeys.Contains(s[1]);
     }
 
