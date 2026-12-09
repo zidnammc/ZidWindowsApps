@@ -88,6 +88,7 @@ public static partial class LeftoverService
         public List<string> KnownFolders = new();              // folder instalasi (boleh sudah terhapus)
         public List<string> OtherFolders = new();              // folder aplikasi lain yang masih terpasang
         public HashSet<string> OtherNames = new(StringComparer.OrdinalIgnoreCase);
+        public HashSet<string> OtherFamilies = new(StringComparer.OrdinalIgnoreCase);
         public List<string> Excluded = new();
         public LeftoverScanMode Mode = LeftoverScanMode.Sedang;
         public List<LeftoverItem> Items = new();
@@ -229,6 +230,7 @@ public static partial class LeftoverService
         c.OtherFolders = others.Select(o => o.InstallLocation)
             .Where(l => !string.IsNullOrWhiteSpace(l) && Path.IsPathRooted(l)).Select(PathGuard.Normalize).ToList();
         c.OtherNames.UnionWith(others.Select(o => Key(NormalizeName(o.Name))).Where(k => k.Length >= 3));
+        c.OtherFamilies.UnionWith(others.Select(o => o.PackageFamilyName).Where(f => f.Length > 0));
 
         if (app.IsStoreApp) ScanStorePackage(c);
         else
@@ -373,7 +375,8 @@ public static partial class LeftoverService
     private static void ScanStorePackage(Context c)
     {
         var family = c.App.PackageFamilyName;
-        if (family.Length == 0) return;
+        // Data paket yang keluarganya masih terpasang (mis. identitas palsu di file pending) tidak pernah diusulkan.
+        if (family.Length == 0 || c.OtherFamilies.Contains(family)) return;
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var data = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
         foreach (var dir in new[] { Path.Combine(local, "Packages", family), Path.Combine(data, "Packages", family), Path.Combine(local, "Microsoft", "WindowsApps", family) })
