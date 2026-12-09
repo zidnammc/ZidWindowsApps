@@ -113,6 +113,7 @@ internal abstract partial class FluentWindow : Window
         Set("Subtle", "#f7f9fc", "#1b1e26");
         Set("Selected", "#e5efff", "#243b5e");
         Set("Accent", "#1d4ed8", "#8eb7ff");
+        Set("Danger", "#be123c", "#fb7185");
         Background = (Brush)Resources["Page"];
     }
 
@@ -214,7 +215,7 @@ internal abstract partial class FluentWindow : Window
         }
     }
 
-    protected void OpenOverlay(UIElement child, Control focus)
+    protected void OpenOverlay(UIElement child, Control focus, double width = 480, double? height = null)
     {
         previousFocus = Keyboard.FocusedElement;
         var overlay = Get<Grid>("Overlay");
@@ -222,7 +223,10 @@ internal abstract partial class FluentWindow : Window
             if (sibling != overlay)
                 sibling.IsEnabled = false;
         var box = Card(child);
-        box.Width = 480;
+        // Dialog besar (wizard) menyesuaikan ukuran jendela.
+        box.Width = width <= 480 ? width : Math.Max(480, Math.Min(width, ActualWidth - 60));
+        if (height.HasValue)
+            box.Height = Math.Max(360, Math.Min(height.Value, ActualHeight - 60));
         box.VerticalAlignment = VerticalAlignment.Center;
         box.HorizontalAlignment = HorizontalAlignment.Center;
         KeyboardNavigation.SetTabNavigation(box, KeyboardNavigationMode.Cycle);

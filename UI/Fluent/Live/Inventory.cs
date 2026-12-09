@@ -114,11 +114,11 @@ internal sealed partial class LiveWindow
         })), Row(refresh, stop, tree))), Card(table), count);
     }
 
-    private async Task ScanLeftovers(InstalledApp app)
+    private async Task ScanLeftovers(InstalledApp app, LeftoverScanMode mode = LeftoverScanMode.Sedang)
     {
         var excluded = App.Settings.ExcludedPaths.ToList();
         var installed = apps.ToList();
-        leftovers = await Task.Run(() => LeftoverService.Find(app, excluded, installed));
+        leftovers = await Task.Run(() => LeftoverService.Find(app, excluded, installed, mode));
     }
 
     private string LeftoverSummary() => leftovers.Count == 0
@@ -221,75 +221,19 @@ internal sealed partial class LiveWindow
                 details.Children.Add(Label(string.Join(" · ", new[] { app.SizeBytes.HasValue ? Format.Bytes(app.SizeBytes.Value) : "", app.InstallDate }.Where(x => x.Length > 0)), 12, false, "Muted"));
             if (!showRemoved)
             {
-                var uninstall = ActionButton("Uninstall Aplikasi", () => ConfirmWork("Uninstall " + app.Name + "?", app.IsStoreApp ? (AdminMode ? "Paket Store ini akan dihapus untuk semua pengguna." : "Paket Store ini akan dihapus untuk pengguna saat ini.") : "Semua proses dari folder instalasi akan dihentikan paksa (force kill), data yang belum disimpan akan hilang. Setelah itu uninstaller resmi dijalankan.", "Mulai Uninstall", async (_, _) =>
-                {
-                    var outcome = await Task.Run(() => InstalledAppsService.UninstallFully(app));
-                    ready.Remove("uninstaller");
-                    if (!outcome.Removed)
-                        return outcome.Message;
-
-                    removedApp = app;
-                    showRemoved = true;
-                    inspected = null;
-                    // Langsung pindai sisa aplikasi, seperti Revo Uninstaller setelah uninstaller bawaan selesai.
-                    try
-                    {
-                        await ScanLeftovers(app);
-                        return outcome.Message + " " + LeftoverSummary();
-                    }
-                    catch (Exception ex)
-                    {
-                        leftovers.Clear();
-                        return outcome.Message + " Pemindaian leftover gagal: " + ex.Message;
-                    }
-                }), "danger");
+                var uninstall = ActionButton("Uninstall Aplikasi", () => StartUninstallWizard(app), "danger");
                 uninstall.IsEnabled = !app.Name.Contains("ZidWindowsApps", StringComparison.OrdinalIgnoreCase) && (string.IsNullOrWhiteSpace(app.InstallLocation) || !PathGuard.IsUnder(AppContext.BaseDirectory, app.InstallLocation));
                 details.Children.Add(uninstall);
-                details.Children.Add(Label("Pencarian leftover tersedia setelah uninstall selesai.", 12, false, "Muted"));
+                details.Children.Add(Label("Wizard menjalankan uninstaller bawaan, lalu memindai sisa registry, file dan folder (mode Aman, Sedang atau Lanjutan).", 12, false, "Muted"));
             }
             else
             {
                 details.Children.Add(Label("Sisa file & registry", 16, true));
-                details.Children.Add(ActionButton("Pindai leftover", () => _ = Work("Mencari leftover", async (_, _) =>
-                {
-                    await ScanLeftovers(app);
-                    return LeftoverSummary();
-                })));
+                details.Children.Add(Label(leftovers.Count == 0 ? "Pindai sisa aplikasi dengan mode Aman, Sedang atau Lanjutan." : LeftoverSummary(), 12, false, "Muted"));
+                var actions = Row(ActionButton("Pindai leftover", () => ShowModeStep(app), "primary"));
                 if (leftovers.Count > 0)
-                    details.Children.Add(Label("Tinggi = terhubung jelas dengan aplikasi ini (otomatis dicentang). Periksa item Sedang dan Rendah sebelum mencentangnya.", 12, false, "Muted"));
-                var remove = ActionButton("Hapus leftover terpilih", () =>
-                {
-                    var chosen = leftovers.Where(i => i.Selected).ToList();
-                    var kinds = string.Join(", ", chosen.GroupBy(i => i.KindText).Select(g => g.Count() + " " + g.Key.ToLowerInvariant()));
-                    ConfirmWork("Hapus leftover terpilih?", chosen.Count + " item milik " + app.Name + " (" + kinds + "). File/folder masuk Recycle Bin; registry, task dan service dicadangkan ke " + AppPaths.RegistryBackupDirectory + ".", "Hapus", async (_, _) =>
-                    {
-                        var succeeded = new List<LeftoverItem>();
-                        var failures = new List<string>();
-                        await Task.Run(() =>
-                        {
-                            foreach (var item in chosen)
-                                if (LeftoverService.TryRemove(item, out var err))
-                                    succeeded.Add(item);
-                                else
-                                    failures.Add(item.Location + ": " + err);
-                        });
-                        leftovers.RemoveAll(succeeded.Contains);
-                        return succeeded.Count + " dihapus, " + failures.Count + " gagal. " + failures.FirstOrDefault();
-                    });
-                }, "danger");
-                remove.IsEnabled = leftovers.Any(i => i.Selected);
-                foreach (var item in leftovers)
-                {
-                    var b = Check("", item.Selected, v =>
-                    {
-                        item.Selected = v;
-                        remove.IsEnabled = leftovers.Any(i => i.Selected);
-                    });
-                    b.Content = Stack(Label(item.Display, 12), Label(item.Reason, 11, false, "Muted"));
-                    details.Children.Add(b);
-                }
-
-                details.Children.Add(remove);
+                    actions.Children.Add(ActionButton("Lihat hasil pemindaian", () => ShowRegistryStep(app)));
+                details.Children.Add(actions);
             }
 
             pane.Content = Card(Scroll(details));
