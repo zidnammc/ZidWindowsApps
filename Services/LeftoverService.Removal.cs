@@ -20,7 +20,8 @@ public sealed class PendingUninstall
     public InstalledApp App { get; set; } = new();
     public List<string> Folders { get; set; } = new();
     public List<string> Executables { get; set; } = new();
-    public LeftoverScanMode Mode { get; set; } = LeftoverScanMode.Sedang;
+    public LeftoverScanMode Mode { get; set; } = LeftoverScanMode.Standar;
+    public bool Forced { get; set; }
     public List<string> Selected { get; set; } = new();
     public string UserSid { get; set; } = "";
     public DateTime CreatedUtc { get; set; }
