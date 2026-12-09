@@ -45,6 +45,7 @@ public sealed class App : System.Windows.Application
         SessionEnding += (_, _) => ExitRequested = true;
 
         Logger.CleanupOldLogs(Settings.LogRetentionDays);
+        BackupService.CleanupOld();
 
         try
         {
