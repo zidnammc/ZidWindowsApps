@@ -114,8 +114,13 @@ public enum LeftoverKind { Folder, File, RegistryKey, RegistryValue, ScheduledTa
 
 public enum LeftoverConfidence { Rendah, Sedang, Tinggi }
 
-public sealed class LeftoverItem
+public enum LeftoverScanMode { Aman, Sedang, Lanjutan }
+
+public sealed class LeftoverItem : INotifyPropertyChanged
 {
+    private bool _selected;
+    public event PropertyChangedEventHandler? PropertyChanged;
+
     public LeftoverKind Kind { get; init; }
     public string Target { get; init; } = "";      // path file/folder, subkey registry, path task, atau nama service
     public bool IsHklm { get; init; }              // untuk registry
@@ -123,7 +128,24 @@ public sealed class LeftoverItem
     public int Score { get; set; }
     public string Reason { get; set; } = "";
     public bool StillUsed { get; set; }            // folder masih dipakai aplikasi terpasang lain
-    public bool Selected { get; set; }
+    public long? SizeBytes { get; set; }           // file/folder (folder: total isi)
+    public DateTime? Modified { get; set; }
+
+    public bool Selected
+    {
+        get => _selected;
+        set
+        {
+            if (_selected == value) return;
+            _selected = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Selected)));
+        }
+    }
+
+    /// <summary>Identitas stabil untuk mencocokkan item antar-pemindaian.</summary>
+    public string Id => $"{Kind}|{(IsHklm ? "M" : "U")}|{Target}|{ValueName}";
+    public string SizeText => SizeBytes.HasValue ? Format.Bytes(SizeBytes.Value) : "";
+    public string ModifiedText => Modified?.ToString("dd/MM/yyyy HH.mm") ?? "";
 
     public LeftoverConfidence Confidence => Score >= 4 ? LeftoverConfidence.Tinggi : Score >= 2 ? LeftoverConfidence.Sedang : LeftoverConfidence.Rendah;
 
@@ -186,3 +208,5 @@ public sealed record PowerShellResult(int ExitCode, string Output, string Error)
 }
 
 public sealed record UninstallOutcome(bool Started, bool Removed, string Message);
+
+public enum UninstallStage { Fingerprint, StopProcesses, Uninstaller, Verify }
