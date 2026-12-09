@@ -201,7 +201,7 @@ static partial class Review
             Call(w, "SetColors");
             foreach (var route in keys) { Call(w, "Navigate", route); WaitReady(route); Capture(w, Path.Combine(output, "live-dark", route + ".png")); }
             App.Settings.DarkTheme = oldTheme;
-            Call(w, "SetColors"); Call(w, "ShowPalette"); Update(w); Click(Button(w, "Tutup")); CheckFixtures(w); CheckServices(); w.Hide();
+            Call(w, "SetColors"); Call(w, "ShowPalette"); Update(w); Click(Button(w, "Tutup")); CheckFixtures(w); CheckServices(); CheckWizard(w, output); w.Hide();
         }
         else
         {

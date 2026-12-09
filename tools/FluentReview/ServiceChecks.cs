@@ -13,6 +13,7 @@ static partial class Review
         CheckCommandLines();
         CheckForceKill();
         CheckLeftovers();
+        CheckModesAndCascade();
     }
 
     static void CheckCommandLines()

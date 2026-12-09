@@ -287,10 +287,11 @@ ConvertTo-Json -Compress";
     }
 
     /// <summary>Menjalankan uninstaller dan memverifikasi hasilnya. Panggil dari background thread.</summary>
-    public static UninstallOutcome UninstallFully(InstalledApp app)
+    public static UninstallOutcome UninstallFully(InstalledApp app, IProgress<UninstallStage>? progress = null)
     {
         if (app.IsStoreApp)
         {
+            progress?.Report(UninstallStage.Uninstaller);
             var allUsers = Admin.IsAdministrator ? " -AllUsers" : "";
             var r = PowerShellService.Run($"$ErrorActionPreference='Stop'; Remove-AppxPackage -Package {PowerShellService.Quote(app.PackageFullName)}{allUsers}", 300);
             return r.Success
@@ -298,9 +299,12 @@ ConvertTo-Json -Compress";
                 : new UninstallOutcome(true, false, string.IsNullOrWhiteSpace(r.Combined) ? "Gagal menghapus aplikasi Store." : r.Combined);
         }
 
+        progress?.Report(UninstallStage.Fingerprint);
         LeftoverService.CaptureFingerprint(app);
+        progress?.Report(UninstallStage.StopProcesses);
         StopRelatedProcesses(app);
 
+        progress?.Report(UninstallStage.Uninstaller);
         try
         {
             using var process = StartUninstallProcess(app);
@@ -312,6 +316,7 @@ ConvertTo-Json -Compress";
         }
 
         // Banyak uninstaller meluncurkan proses lain lalu langsung selesai: tunggu sampai entri registry benar-benar hilang.
+        progress?.Report(UninstallStage.Verify);
         for (int i = 0; i < 45; i++)
         {
             if (!IsStillInstalled(app)) return new UninstallOutcome(true, true, "Aplikasi sudah terhapus.");
