@@ -14,6 +14,7 @@ static partial class Review
         CheckForceKill();
         CheckLeftovers();
         CheckModesAndCascade();
+        CheckSystemFoldersAndBackups();
     }
 
     static void CheckCommandLines()

@@ -24,6 +24,7 @@ public static class Program
         if (args.Any(a => a.Equals("--scheduled-cleanup", StringComparison.OrdinalIgnoreCase)))
         {
             logger.CleanupOldLogs(settings.LogRetentionDays);
+            BackupService.CleanupOld();
             ScheduledCleanupService.RunSafeCleanup(settings, logger);
             return 0;
         }
