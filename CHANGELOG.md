@@ -5,6 +5,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [1.6.1-beta] — 2026-12-09
 
+### Added
+
+- **Force uninstall.** Apps whose uninstaller is missing or broken are listed and can be
+  force-uninstalled: ZidWindowsApps stops the app's services and processes, then scans its install
+  folder, leftover registry items and the broken uninstall entry for review. Portable apps that are
+  not registered can be force-uninstalled from a folder ("Paksa uninstall dari folder…").
+- New review screen after uninstalling: a step indicator (Uninstall → Scan → Review & clean),
+  scan depth cards (**Cepat / Standar / Mendalam**, previously Aman / Sedang / Lanjutan) and one review
+  screen with leftovers grouped by category (files & folders, registry, auto-start & tasks,
+  services), group checkboxes, size, date and reason.
+
 ### Fixed
 
 - **Advanced scan could offer Windows folders as leftovers.** `Common Files\System` (ADO/OLE DB
@@ -17,7 +28,7 @@ All notable changes to this project are documented here. The format follows
   services, drivers, …) no longer count as a name match.
 - Recycle Bin errors are explained, for example "access denied" instead of "code 0x78".
 
-### Added
+### Changed
 
 - **Restore backups.** Settings has a new "Cadangan registry & task" card that lists every backup
   made before a registry key, service or scheduled task was removed, and a **Restore selected**
@@ -29,7 +40,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- **Revo-style uninstall wizard.**
+- **Uninstall wizard.**
   - Step 1 runs the analysis and the app's own uninstaller, with a status for each stage
     (fingerprint, force-kill services and processes, uninstaller, verification).
   - You then pick a scan mode: **Aman** (only clearly connected leftovers), **Sedang**
@@ -69,7 +80,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- **Accurate leftover scan** modelled on Revo Uninstaller and Bulk Crap Uninstaller:
+- **Accurate leftover scan** (scoring adapted from Bulk Crap Uninstaller):
   - A fingerprint of the app (install folders and executables) is taken right before
     the uninstaller runs, so leftovers can still be linked to it afterwards.
   - Every candidate gets a confidence score — **Tinggi / Sedang / Rendah** — from a
