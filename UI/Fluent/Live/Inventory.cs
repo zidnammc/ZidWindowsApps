@@ -114,11 +114,11 @@ internal sealed partial class LiveWindow
         })), Row(refresh, stop, tree))), Card(table), count);
     }
 
-    private async Task ScanLeftovers(InstalledApp app, LeftoverScanMode mode = LeftoverScanMode.Sedang)
+    private async Task ScanLeftovers(InstalledApp app, LeftoverScanMode mode = LeftoverScanMode.Standar, bool forced = false)
     {
         var excluded = App.Settings.ExcludedPaths.ToList();
         var installed = apps.ToList();
-        leftovers = await Task.Run(() => LeftoverService.Find(app, excluded, installed, mode));
+        leftovers = await Task.Run(() => LeftoverService.Find(app, excluded, installed, mode, forced));
     }
 
     private string LeftoverSummary() => leftovers.Count == 0
@@ -221,18 +221,20 @@ internal sealed partial class LiveWindow
                 details.Children.Add(Label(string.Join(" · ", new[] { app.SizeBytes.HasValue ? Format.Bytes(app.SizeBytes.Value) : "", app.InstallDate }.Where(x => x.Length > 0)), 12, false, "Muted"));
             if (!showRemoved)
             {
-                var uninstall = ActionButton("Uninstall Aplikasi", () => StartUninstallWizard(app), "danger");
+                var uninstall = ActionButton(app.MissingUninstaller && !app.IsStoreApp ? "Paksa Uninstall" : "Uninstall Aplikasi", () => StartUninstallWizard(app), "danger");
                 uninstall.IsEnabled = !app.Name.Contains("ZidWindowsApps", StringComparison.OrdinalIgnoreCase) && (string.IsNullOrWhiteSpace(app.InstallLocation) || !PathGuard.IsUnder(AppContext.BaseDirectory, app.InstallLocation));
                 details.Children.Add(uninstall);
-                details.Children.Add(Label("Wizard menjalankan uninstaller bawaan, lalu memindai sisa registry, file dan folder (mode Aman, Sedang atau Lanjutan).", 12, false, "Muted"));
+                details.Children.Add(Label(app.MissingUninstaller && !app.IsStoreApp
+                    ? "Uninstaller bawaan tidak ditemukan. Paksa uninstall menghentikan aplikasi lalu memindai folder, registry dan entri uninstall-nya untuk ditinjau."
+                    : "Uninstaller bawaan dijalankan, lalu sisa registry, file dan folder dipindai untuk ditinjau (Cepat, Standar atau Mendalam).", 12, false, "Muted"));
             }
             else
             {
                 details.Children.Add(Label("Sisa file & registry", 16, true));
-                details.Children.Add(Label(leftovers.Count == 0 ? "Pindai sisa aplikasi dengan mode Aman, Sedang atau Lanjutan." : LeftoverSummary(), 12, false, "Muted"));
+                details.Children.Add(Label(leftovers.Count == 0 ? "Pindai sisa aplikasi dengan pemindaian Cepat, Standar atau Mendalam." : LeftoverSummary(), 12, false, "Muted"));
                 var actions = Row(ActionButton("Pindai leftover", () => ShowModeStep(app), "primary"));
                 if (leftovers.Count > 0)
-                    actions.Children.Add(ActionButton("Lihat hasil pemindaian", () => ShowRegistryStep(app)));
+                    actions.Children.Add(ActionButton("Tinjau hasil pemindaian", () => ShowReviewStep(app)));
                 details.Children.Add(actions);
             }
 
@@ -271,6 +273,7 @@ internal sealed partial class LiveWindow
             appFilter = v;
             Filter();
         }));
+        bar.Children.Add(ActionButton("Paksa uninstall dari folder…", PickPortableFolder));
         if (removedApp != null)
             bar.Children.Add(ActionButton("Leftover uninstall terakhir", () =>
             {

@@ -46,6 +46,10 @@ public sealed class InstalledApp
     public string Publisher { get; init; } = "";
     public string InstallLocation { get; init; } = "";
     public string DisplayIcon { get; init; } = "";
+    /// <summary>Uninstaller bawaan tidak ada (entri tanpa perintah uninstall, atau file uninstaller sudah hilang).</summary>
+    public bool MissingUninstaller { get; init; }
+    /// <summary>Aplikasi portabel yang dipilih dari folder (tidak terdaftar di Windows).</summary>
+    public bool IsPortable { get; init; }
     public long? SizeBytes { get; init; }
     public string InstallDate { get; init; } = "";
     public string UninstallString { get; init; } = "";
@@ -114,7 +118,7 @@ public enum LeftoverKind { Folder, File, RegistryKey, RegistryValue, ScheduledTa
 
 public enum LeftoverConfidence { Rendah, Sedang, Tinggi }
 
-public enum LeftoverScanMode { Aman, Sedang, Lanjutan }
+public enum LeftoverScanMode { Cepat, Standar, Mendalam }
 
 public sealed class LeftoverItem : INotifyPropertyChanged
 {

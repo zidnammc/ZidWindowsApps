@@ -33,7 +33,7 @@ public static class InstalledAppsService
 
         return apps
             .GroupBy(a => $"{a.Name}|{a.Version}|{a.Publisher}", StringComparer.OrdinalIgnoreCase)
-            .Select(g => g.First())
+            .Select(g => g.OrderBy(a => a.MissingUninstaller).First())
             .OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
     }
@@ -60,9 +60,7 @@ public static class InstalledAppsService
                     if (release is "Update" or "Hotfix" or "Security Update") continue;
 
                     var uninstall = (key.GetValue("UninstallString") as string) ?? (key.GetValue("QuietUninstallString") as string) ?? "";
-                    if (string.IsNullOrWhiteSpace(uninstall)) continue;
-
-                    apps.Add(new InstalledApp
+                    var app = new InstalledApp
                     {
                         Name = name,
                         Version = (key.GetValue("DisplayVersion") as string) ?? "",
@@ -74,7 +72,11 @@ public static class InstalledAppsService
                         InstallDate = DateTime.TryParseExact(Convert.ToString(key.GetValue("InstallDate")), "yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var date) ? date.ToString("dd/MM/yyyy") : "",
                         RegistryView = tag,
                         RegistrySubKey = UninstallPath + "\\" + subName,
-                    });
+                        MissingUninstaller = string.IsNullOrWhiteSpace(uninstall) || UninstallerMissing(uninstall),
+                    };
+                    // Entri tanpa uninstaller hanya ditampilkan bila folder instalasinya masih ada (bisa dipaksa uninstall).
+                    if (string.IsNullOrWhiteSpace(uninstall) && InstallFolders(app).Count == 0) continue;
+                    apps.Add(app);
                 }
                 catch { /* satu entri rusak tidak boleh menggagalkan daftar */ }
             }
@@ -273,6 +275,52 @@ ConvertTo-Json -Compress";
             Path.Combine(data, "Microsoft"),
         };
         return shared.Any(s => s.Length > 0 && PathGuard.IsUnder(dir, s));
+    }
+
+    private static bool UninstallerMissing(string command)
+    {
+        var file = SplitCommandLine(command).File;
+        if (string.IsNullOrWhiteSpace(file) || Path.GetFileNameWithoutExtension(file).Equals("msiexec", StringComparison.OrdinalIgnoreCase)) return false;
+        return Path.IsPathRooted(file) ? !File.Exists(file) : !File.Exists(Path.Combine(Environment.SystemDirectory, Path.HasExtension(file) ? file : file + ".exe"));
+    }
+
+    /// <summary>
+    /// Persiapan paksa uninstall (tanpa uninstaller bawaan): ambil jejak aplikasi lalu hentikan service dan prosesnya.
+    /// Sisa (folder instalasi, registry, entri uninstall) kemudian dicari dengan LeftoverService.Find(forced: true).
+    /// </summary>
+    public static void PrepareForcedUninstall(InstalledApp app, IProgress<UninstallStage>? progress = null)
+    {
+        progress?.Report(UninstallStage.Fingerprint);
+        LeftoverService.CaptureFingerprint(app);
+        progress?.Report(UninstallStage.StopProcesses);
+        StopRelatedProcesses(app);
+    }
+
+    /// <summary>
+    /// Aplikasi portabel dari folder pilihan pengguna. Folder milik Windows/wadah ditolak. Bila folder itu adalah folder
+    /// instalasi aplikasi yang terdaftar, aplikasi terdaftar itu yang dikembalikan.
+    /// </summary>
+    public static InstalledApp? FromFolder(string folder, IEnumerable<InstalledApp> installed, out string error)
+    {
+        error = "";
+        var dir = PathGuard.Normalize(folder);
+        if (!Directory.Exists(dir)) { error = "Folder tidak ditemukan."; return null; }
+        if (PathGuard.IsProtected(dir) || LeftoverService.IsReparsePoint(dir) || IsSharedLocation(dir))
+        {
+            error = "Folder ini milik Windows atau folder wadah, jadi tidak bisa dipaksa uninstall.";
+            return null;
+        }
+        var registered = installed.FirstOrDefault(a => !a.IsStoreApp && InstallFolders(a).Any(f => f.Equals(dir, StringComparison.OrdinalIgnoreCase)));
+        if (registered != null) return registered;
+        var publisher = "";
+        try
+        {
+            var options = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 1, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
+            var exe = Directory.EnumerateFiles(dir, "*.exe", options).FirstOrDefault();
+            if (exe != null) publisher = FileVersionInfo.GetVersionInfo(exe).CompanyName ?? "";
+        }
+        catch { }
+        return new InstalledApp { Name = Path.GetFileName(dir), Publisher = publisher.Trim(), InstallLocation = dir, IsPortable = true, MissingUninstaller = true };
     }
 
     /// <summary>Menghentikan service milik aplikasi lalu force kill semua proses yang berjalan dari folder instalasinya.</summary>

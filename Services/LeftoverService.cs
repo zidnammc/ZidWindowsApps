@@ -20,8 +20,8 @@ public sealed class UninstallFingerprint
 }
 
 /// <summary>
-/// Pencarian sisa aplikasi setelah uninstall. Metodenya mengambil jejak sebelum uninstall dan diadaptasi dari
-/// Bulk Crap Uninstaller (skor keyakinan dari kecocokan nama, lokasi publisher, koneksi eksplisit dan penalti).
+/// Pencarian sisa aplikasi setelah uninstall: jejak aplikasi diambil sebelum uninstall, lalu tiap kandidat diberi skor
+/// keyakinan dari kecocokan nama, lokasi publisher, koneksi eksplisit dan penalti (diadaptasi dari Bulk Crap Uninstaller).
 /// </summary>
 public static partial class LeftoverService
 {
@@ -97,7 +97,7 @@ public static partial class LeftoverService
         public HashSet<string> OtherNames = new(StringComparer.OrdinalIgnoreCase);
         public HashSet<string> OtherFamilies = new(StringComparer.OrdinalIgnoreCase);
         public List<string> Excluded = new();
-        public LeftoverScanMode Mode = LeftoverScanMode.Sedang;
+        public LeftoverScanMode Mode = LeftoverScanMode.Standar;
         public List<LeftoverItem> Items = new();
         public HashSet<string> Seen = new(StringComparer.OrdinalIgnoreCase);
     }
@@ -203,12 +203,13 @@ public static partial class LeftoverService
 
     /// <summary>
     /// Cari sisa aplikasi yang sudah di-uninstall. Panggil dari background thread.
-    /// Aman: hanya yang terhubung jelas (skor ≥4). Sedang: + skor ≥2 dan jejak exe di registry.
-    /// Lanjutan: + kecocokan lemah (skor ≥0), asosiasi file/ProgID dan folder Windows Installer.
+    /// Cepat: hanya yang terhubung jelas (skor ≥4). Standar: + skor ≥2 dan jejak exe di registry.
+    /// Mendalam: + kecocokan lemah (skor ≥0), asosiasi file/ProgID dan folder Windows Installer.
     /// </summary>
-    public static List<LeftoverItem> Find(InstalledApp app, IEnumerable<string> excludedPaths, IEnumerable<InstalledApp> installedApps, LeftoverScanMode mode = LeftoverScanMode.Sedang)
+    public static List<LeftoverItem> Find(InstalledApp app, IEnumerable<string> excludedPaths, IEnumerable<InstalledApp> installedApps, LeftoverScanMode mode = LeftoverScanMode.Standar, bool forced = false)
     {
-        if (InstalledAppsService.IsStillInstalled(app))
+        // Paksa uninstall: aplikasi masih terdaftar karena uninstaller-nya tidak ada; entri itu sendiri ikut menjadi sisa.
+        if (!forced && InstalledAppsService.IsStillInstalled(app))
             throw new InvalidOperationException("Aplikasi masih terpasang. Leftover hanya dicari setelah uninstall benar-benar selesai.");
 
         var others = installedApps.Where(a => !ReferenceEquals(a, app) &&
@@ -242,6 +243,7 @@ public static partial class LeftoverService
         if (app.IsStoreApp) ScanStorePackage(c);
         else
         {
+            if (forced) ScanUninstallEntry(c);
             ScanKnownFolders(c);
             ScanFolders(c);
             ScanShortcuts(c);
@@ -249,15 +251,15 @@ public static partial class LeftoverService
             ScanRegistryEntries(c);
             ScanScheduledTasks(c);
             ScanServices(c);
-            if (mode >= LeftoverScanMode.Sedang) ScanExeTraces(c);
-            if (mode == LeftoverScanMode.Lanjutan)
+            if (mode >= LeftoverScanMode.Standar) ScanExeTraces(c);
+            if (mode == LeftoverScanMode.Mendalam)
             {
                 ScanProgIds(c);
                 ScanInstallerFolders(c);
             }
         }
 
-        var minimum = mode switch { LeftoverScanMode.Aman => 4, LeftoverScanMode.Sedang => 2, _ => 0 };
+        var minimum = mode switch { LeftoverScanMode.Cepat => 4, LeftoverScanMode.Standar => 2, _ => 0 };
         // Anak dari folder/key yang sudah terdaftar tidak perlu ditampilkan terpisah.
         var items = c.Items.Where(i => i.Score >= minimum).ToList();
         var result = items.Where(i => !items.Any(p => p != i && Contains(p, i))).ToList();
@@ -299,6 +301,19 @@ public static partial class LeftoverService
             return child.Target.StartsWith(parent.Target + "\\", StringComparison.OrdinalIgnoreCase) ||
                    (child.Kind == LeftoverKind.RegistryValue && child.Target.Equals(parent.Target, StringComparison.OrdinalIgnoreCase));
         return false;
+    }
+
+    private const string UninstallKeyPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\";
+
+    /// <summary>Entri uninstall milik aplikasi yang dipaksa uninstall (HKCU, HKLM 64-bit, atau HKLM 32-bit).</summary>
+    private static void ScanUninstallEntry(Context c)
+    {
+        var app = c.App;
+        if (app.IsPortable || app.IsStoreApp || !app.RegistrySubKey.StartsWith(UninstallKeyPath, StringComparison.OrdinalIgnoreCase)) return;
+        var name = app.RegistrySubKey[UninstallKeyPath.Length..];
+        if (name.Length == 0 || name.Contains('\\')) return;
+        var target = app.RegistryView == "HKLM32" ? @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\" + name : UninstallKeyPath + name;
+        Add(c, new LeftoverItem { Kind = LeftoverKind.RegistryKey, IsHklm = app.RegistryView.StartsWith("HKLM", StringComparison.Ordinal), Target = target, Score = 10, Reason = "entri uninstall tanpa uninstaller yang berfungsi" });
     }
 
     private static void ScanKnownFolders(Context c)
@@ -764,6 +779,7 @@ ConvertTo-Json -Compress";
             if (rest.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                 return IsDeletableKey("Software\\" + rest[prefix.Length..]);
         if (s.Length == 6 && rest.StartsWith(@"Microsoft\Windows\CurrentVersion\App Paths\", StringComparison.OrdinalIgnoreCase)) return true;
+        if (s.Length == 6 && rest.StartsWith(@"Microsoft\Windows\CurrentVersion\Uninstall\", StringComparison.OrdinalIgnoreCase)) return true;
         if (s.Length == 4 && rest.StartsWith(@"Classes\Applications\", StringComparison.OrdinalIgnoreCase)) return true;
         if (s.Length == 3 && s[1].Equals("Classes", StringComparison.OrdinalIgnoreCase)) return IsDeletableProgId(s[2]);
         return !ProtectedSoftwareKeys.Contains(s[1]);
