@@ -83,10 +83,22 @@ public static class RecycleBinService
         try { code = SHFileOperation(ref op); }
         catch (Exception ex) { error = ex.Message; return false; }
 
-        if (code != 0) { error = $"SHFileOperation gagal (kode 0x{code:X})."; return false; }
+        if (code != 0) { error = Describe(code); return false; }
         if (op.fAnyOperationsAborted) { error = "Operasi dibatalkan oleh Windows."; return false; }
         return true;
     }
 
     public static bool TrySend(string path, out string? error) => TrySend(new[] { path }, out error);
+
+    /// <summary>Kode SHFileOperation (DE_*) dan Win32 yang umum, dalam bahasa yang bisa dipahami pengguna.</summary>
+    private static string Describe(int code) => code switch
+    {
+        5 or 0x78 => "Akses ditolak: file dilindungi Windows atau butuh hak Administrator.",
+        32 or 33 => "File sedang dipakai program lain. Tutup programnya lalu coba lagi.",
+        2 or 3 or 0x7C => "File atau folder tidak ditemukan.",
+        0x79 or 0x81 or 206 => "Path terlalu panjang untuk dipindahkan ke Recycle Bin.",
+        0x75 or 1223 => "Operasi dibatalkan.",
+        0x10000 => "Kesalahan pada tujuan (Recycle Bin).",
+        _ => $"Gagal memindahkan ke Recycle Bin (kode 0x{code:X}).",
+    };
 }

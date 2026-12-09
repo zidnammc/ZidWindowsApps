@@ -128,10 +128,58 @@ internal sealed partial class LiveWindow
             })));
         UIElement Location(string title, string path) => Stack(Label(title, 12, true, "Muted"), Row(Label(path, 12), ActionButton("Salin", () => Copy(path))));
         var locations = Card(Stack(Label("Log & Lokasi Data", 16, true), Location("Pengaturan", AppPaths.SettingsFile), Location("Log aktivitas", AppPaths.LogsDirectory), Location("Cadangan registry", AppPaths.RegistryBackupDirectory), Label("Retensi log · " + s.LogRetentionDays + " hari", 12, false, "Muted"), ActionButton("Hapus semua log aktivitas", () => ConfirmWork("Hapus semua log aktivitas?", AppPaths.LogsDirectory, "Hapus", async (_, _) => await Task.Run(() => App.Logger.ClearAll() ? "Log aktivitas dihapus." : "Sebagian log gagal dihapus.")), "danger")));
+        var backups = BackupService.List();
+        var backupTable = Table("Cadangan registry dan task", ("Tanggal", "CreatedText", 130), ("Jenis", "KindText", 115), ("Isi", "Target", -1), ("Ukuran", "SizeText", 80));
+        backupTable.SelectionMode = DataGridSelectionMode.Extended;
+        backupTable.Height = 230;
+        backupTable.ItemsSource = backups;
+        var restore = ActionButton("Pulihkan terpilih", () =>
+        {
+            var chosen = backupTable.SelectedItems.Cast<BackupEntry>().ToList();
+            if (chosen.Count == 0)
+            {
+                Notify("Pilih cadangan yang ingin dipulihkan.");
+                return;
+            }
+            if (!AdminMode && chosen.Any(e => e.NeedsAdmin))
+            {
+                RequestAdmin();
+                return;
+            }
+            ConfirmWork("Pulihkan " + chosen.Count + " cadangan?", "Key registry dikembalikan seperti saat dicadangkan (nilai yang sekarang ada bisa tertimpa); task dibuat ulang. Service yang dipulihkan aktif setelah Windows dimulai ulang.", "Pulihkan", async (_, _) =>
+            {
+                var failures = new List<string>();
+                await Task.Run(() =>
+                {
+                    foreach (var entry in chosen)
+                        if (!BackupService.Restore(entry, out var error))
+                            failures.Add(entry.Target + ": " + error);
+                });
+                App.Logger.Write("Pulihkan cadangan: " + (chosen.Count - failures.Count) + " berhasil, " + failures.Count + " gagal.");
+                return (chosen.Count - failures.Count) + " cadangan dipulihkan" + (failures.Count > 0 ? ", " + failures.Count + " gagal: " + failures[0] : ".");
+            });
+        }, "primary");
+        var openFolder = ActionButton("Buka folder", () =>
+        {
+            try
+            {
+                System.IO.Directory.CreateDirectory(AppPaths.RegistryBackupDirectory);
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(AppPaths.RegistryBackupDirectory) { UseShellExecute = true });
+            }
+            catch (Exception ex)
+            {
+                Notify(ex.Message);
+            }
+        });
+        var backupCard = Card(Stack(Label("Cadangan registry & task", 16, true),
+            Label("Dibuat otomatis sebelum key registry, service atau scheduled task dihapus. Disimpan " + BackupService.RetentionDays + " hari, lalu dihapus otomatis.", 12, false, "Muted"),
+            backups.Count == 0 ? Label("Belum ada cadangan.", 13, false, "Muted") : backupTable,
+            Row(restore, openFolder)));
+        restore.IsEnabled = backups.Count > 0;
         Changed();
         var actions = Row(dirty, save);
         actions.HorizontalAlignment = HorizontalAlignment.Right;
-        var page = Stack(general, behavior, Card(schedule), locations, actions);
+        var page = Stack(general, behavior, Card(schedule), locations, backupCard, actions);
         page.MaxWidth = 900;
         return Scroll(page);
     }

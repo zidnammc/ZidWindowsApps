@@ -33,6 +33,7 @@ public static partial class LeftoverService
         "Internet Explorer", "Windows Defender", "Windows Mail", "Windows Media Player", "Windows Photo Viewer", "Windows Sidebar",
         "WindowsPowerShell", "Microsoft.NET", "dotnet", "Reference Assemblies", "MSBuild", "Desktop", "Documents", "Downloads",
         "Start Menu", "Startup", "Administrative Tools", "Accessibility", "Accessories", "System Tools", "Maintenance", "ZidWindowsApps",
+        "System", "Microsoft Shared", "Services", "SpeechEngines", "Designer", "Windows Kits", "Windows Sidebar", "Windows Photo Viewer",
     };
 
     private static readonly HashSet<string> SkippedKeys = new(StringComparer.OrdinalIgnoreCase)
@@ -46,7 +47,13 @@ public static partial class LeftoverService
         "common", "shared", "data", "temp", "tmp", "cache", "caches", "update", "updates", "updater", "logs", "log", "plugins",
         "settings", "config", "bin", "lib", "x64", "x86", "users", "user", "tools", "programs", "packages", "installer", "app", "apps",
         "setup", "install", "uninstall", "launcher", "helper", "service", "runtime", "client", "desktop",
+        "system", "core", "framework", "frameworks", "services", "driver", "drivers", "components", "resources", "support", "assets",
+        "modules", "addins", "extensions", "sdk", "engine", "engines", "media", "help", "docs", "documentation", "locales", "lang",
     };
+
+    // Kata umum yang tidak pernah cukup sebagai bukti kecocokan, walau menjadi bagian nama exe aplikasi
+    // (mis. exe "SystemUpdateAddin" tidak boleh membuat folder "System" dianggap mirip).
+    private static readonly HashSet<string> GenericWords = new(QuestionableNames, StringComparer.OrdinalIgnoreCase);
 
     private static readonly HashSet<string> GenericExecutables = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -138,7 +145,7 @@ public static partial class LeftoverService
         {
             if (k.Length < 3) continue;
             if (n == k || (Math.Min(n.Length, k.Length) >= 5 && Distance(n, k) <= 1)) return 0;
-            if (Math.Min(n.Length, k.Length) >= 5 && (n.Contains(k) || k.Contains(n))) best = 1;
+            if (Math.Min(n.Length, k.Length) >= 5 && (n.Contains(k) || k.Contains(n)) && !GenericWords.Contains(n.Length <= k.Length ? n : k)) best = 1;
         }
         return best;
     }

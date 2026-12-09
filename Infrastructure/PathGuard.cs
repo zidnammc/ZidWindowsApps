@@ -53,6 +53,74 @@ public static class PathGuard
         return list.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => Normalize(p!)).Distinct(StringComparer.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// Folder milik Windows sendiri. Folder ini dan seluruh isinya tidak pernah boleh diusulkan atau dihapus
+    /// (mis. Common Files\System berisi ADO/OLE DB yang dipakai Windows dan banyak aplikasi).
+    /// </summary>
+    private static IEnumerable<string> SystemFolders()
+    {
+        static string F(Environment.SpecialFolder f) => Environment.GetFolderPath(f);
+        var programRoots = new[] { F(Environment.SpecialFolder.ProgramFiles), F(Environment.SpecialFolder.ProgramFilesX86) };
+        var programNames = new[]
+        {
+            "Windows Defender", "Windows Defender Advanced Threat Protection", "Windows Mail", "Windows Media Player", "Windows Multimedia Platform",
+            "Windows NT", "Windows Photo Viewer", "Windows Portable Devices", "Windows Security", "Windows Sidebar", "WindowsApps",
+            "WindowsPowerShell", "ModifiableWindowsApps", "Microsoft.NET", "dotnet", "Internet Explorer", "Reference Assemblies", "MSBuild",
+            "Uninstall Information", "Microsoft Update Health Tools",
+        };
+        var commonNames = new[] { "System", "Microsoft Shared", "Services", "SpeechEngines", "Designer" };
+        var list = new List<string>();
+        foreach (var root in programRoots.Where(r => !string.IsNullOrEmpty(r)))
+        {
+            list.AddRange(programNames.Select(n => Path.Combine(root, n)));
+            list.AddRange(commonNames.Select(n => Path.Combine(root, "Common Files", n)));
+        }
+        var data = F(Environment.SpecialFolder.CommonApplicationData);
+        if (!string.IsNullOrEmpty(data))
+            list.AddRange(new[] { "Microsoft", "Package Cache", "Packages", "regid.1991-06.com.microsoft", "USOPrivate", "USOShared", "ssh", "WindowsHolographicDevices" }.Select(n => Path.Combine(data, n)));
+        var local = F(Environment.SpecialFolder.LocalApplicationData);
+        if (!string.IsNullOrEmpty(local))
+            list.AddRange(new[] { "Microsoft", "Packages", "ConnectedDevicesPlatform", "D3DSCache", "Comms", "PeerDistRepub", "Publishers" }.Select(n => Path.Combine(local, n)));
+        var roaming = F(Environment.SpecialFolder.ApplicationData);
+        if (!string.IsNullOrEmpty(roaming)) list.Add(Path.Combine(roaming, "Microsoft"));
+        var profile = F(Environment.SpecialFolder.UserProfile);
+        if (!string.IsNullOrEmpty(profile)) list.Add(Path.Combine(profile, "AppData", "LocalLow", "Microsoft"));
+        return list.Select(Normalize).Distinct(StringComparer.OrdinalIgnoreCase);
+    }
+
+    // Grup Start Menu bawaan Windows; shortcut aplikasi lain di Start Menu tetap boleh dibersihkan.
+    private static readonly HashSet<string> StartMenuSystemGroups = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Accessibility", "Accessories", "Administrative Tools", "System Tools", "Maintenance", "Windows PowerShell", "Windows Tools",
+        "Windows Accessories", "Windows Administrative Tools", "Windows Ease of Access", "Windows System",
+    };
+
+    /// <summary>Lokasi di dalam folder Microsoft yang berisi shortcut aplikasi (Start Menu, Taskbar pinned).</summary>
+    private static IEnumerable<string> ShortcutAreas()
+    {
+        static string F(Environment.SpecialFolder f) => Environment.GetFolderPath(f);
+        return new[]
+        {
+            F(Environment.SpecialFolder.Programs), F(Environment.SpecialFolder.CommonPrograms),
+            Path.Combine(F(Environment.SpecialFolder.ApplicationData), "Microsoft", "Internet Explorer", "Quick Launch", "User Pinned", "TaskBar"),
+        }.Where(p => p.Length > 0 && Path.IsPathRooted(p)).Select(Normalize);
+    }
+
+    /// <summary>True bila path adalah atau berada di dalam folder milik Windows (lihat <see cref="SystemFolders"/>).</summary>
+    public static bool IsSystemOwned(string path)
+    {
+        var p = Normalize(path);
+        foreach (var area in ShortcutAreas())
+        {
+            if (!p.StartsWith(area + "\\", Cmp)) continue;
+            var first = p[(area.Length + 1)..].Split('\\')[0];
+            // Folder Startup sendiri milik Windows; shortcut di dalamnya boleh dibersihkan.
+            if (first.Equals("Startup", Cmp)) return p.Length == area.Length + 1 + first.Length;
+            return StartMenuSystemGroups.Contains(first);
+        }
+        return SystemFolders().Any(s => IsUnder(p, s));
+    }
+
     public static bool IsUnder(string path, string parent)
     {
         var p = Normalize(path);
@@ -70,7 +138,9 @@ public static class PathGuard
         if (!string.IsNullOrEmpty(root) && (p.Equals(root.TrimEnd('\\'), Cmp) || p.Equals(root, Cmp))) return true;
 
         var windows = Normalize(Environment.GetFolderPath(Environment.SpecialFolder.Windows));
-        if (IsUnder(p, windows)) return true;
+        if (IsUnder(p, windows) || IsSystemOwned(p)) return true;
+        var temp = Normalize(Path.GetTempPath());
+        if (p.Equals(temp, Cmp)) return true;
 
         foreach (var container in ContainerFolders())
         {
