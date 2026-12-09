@@ -20,7 +20,7 @@ Processes, auto-start, uninstaller with leftover scan, junk cleanup, duplicates,
 </div>
 
 > [!NOTE]
-> **Beta.** The current release is **v1.6.0 beta**. The UI text is Indonesian; English navigation labels can be enabled in Settings, and a full English UI is on the roadmap.
+> **Beta.** The current release is **v1.6.1 beta**. The UI text is Indonesian; English navigation labels can be enabled in Settings, and a full English UI is on the roadmap.
 
 ## Features
 
@@ -34,7 +34,7 @@ Processes, auto-start, uninstaller with leftover scan, junk cleanup, duplicates,
 | **Tools** | Power plans, SHA-256 duplicate finder, battery report, Windows shortcuts. |
 | **System Info** | CPU, RAM, GPU, storage, battery, network, firmware, drivers, TPM, Secure Boot, and BitLocker. Exportable as TXT. Serial numbers are never read. |
 | **Troubleshooting** | Network/DNS, Windows Update services, BSOD history, DNS flush, SFC, DISM, and network reset. |
-| **Settings** | Theme, tray behaviour, confirmations, scheduled cleanup, excluded folders. |
+| **Settings** | Theme, tray behaviour, confirmations, scheduled cleanup, excluded folders, and **restore** of registry/task backups (kept for 30 days). |
 
 Press **Ctrl+K** anywhere to jump to a module.
 
@@ -42,7 +42,7 @@ Press **Ctrl+K** anywhere to jump to a module.
 
 - Destructive actions (uninstall, registry deletion, disabling a service, emptying the Recycle Bin) **always ask for confirmation**.
 - Cleanup never deletes permanently — it moves files to the Recycle Bin.
-- `PathGuard` refuses container folders (Windows, Program Files, drive roots, user-profile roots) and your excluded folders. Junctions/symlinks are never followed or removed.
+- `PathGuard` refuses container folders (Windows, Program Files, drive roots, user-profile roots), folders owned by Windows (for example `Common Files\System`, `ProgramData\Microsoft`, `WindowsApps`) and your excluded folders. Junctions/symlinks are never followed or removed.
 - Leftover removal only touches app-specific registry areas, never Windows services or tasks under `\Microsoft\`.
 - Everything runs locally. No telemetry, no network calls except the diagnostics you start.
 
@@ -71,7 +71,7 @@ Press **Ctrl+K** anywhere to jump to a module.
 
 ## Install
 
-1. Download **`ZidWindowsApps-Setup-1.6.0-beta-win-x64.exe`** (≈ 47 MB) from [Releases](https://github.com/zidnammc/ZidWindowsApps/releases).
+1. Download **`ZidWindowsApps-Setup-1.6.1-beta-win-x64.exe`** (≈ 47 MB) from [Releases](https://github.com/zidnammc/ZidWindowsApps/releases).
 2. Run it and approve the Administrator prompt. Windows SmartScreen may warn because the installer is not code-signed — choose **More info → Run anyway**.
 3. Follow the wizard (default folder `C:\Program Files\ZidWindowsApps`). On the last page, tick **Buat pintasan di Desktop** to add a desktop shortcut.
 
