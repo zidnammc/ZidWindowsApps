@@ -50,6 +50,8 @@ internal sealed partial class LiveWindow : FluentWindow
         showSystem = !App.Settings.HideSystemProcesses;
         var tab = Environment.GetCommandLineArgs().FirstOrDefault(a => a.StartsWith("--tab=", StringComparison.Ordinal))?.Substring(6);
         Navigate(tab != null && IsRoute(tab) ? tab : "dashboard");
+        if (Environment.GetCommandLineArgs().Contains("--resume-uninstall", StringComparer.OrdinalIgnoreCase))
+            Dispatcher.BeginInvoke(new Action(() => _ = ResumeUninstall()), DispatcherPriority.ApplicationIdle);
         timer.Tick += async (_, _) => await Tick();
         IsVisibleChanged += (_, _) => UpdateTimer();
         StateChanged += (_, _) => UpdateTimer();
@@ -96,23 +98,28 @@ internal sealed partial class LiveWindow : FluentWindow
     {
         if (AdminMode || working)
             return;
-        Ask("Jalankan sebagai Administrator?", "Windows akan meminta izin dan membuka kembali halaman ini. Pilih lagi tindakan yang ingin dijalankan.", "Lanjutkan", () =>
+        Ask("Jalankan sebagai Administrator?", "Windows akan meminta izin dan membuka kembali halaman ini. Pilih lagi tindakan yang ingin dijalankan.", "Lanjutkan", () => RelaunchElevated("--tab=" + current));
+    }
+
+    /// <summary>Membuka ulang aplikasi sebagai Administrator lalu menutup instance ini. <paramref name="cancelled"/> dipanggil bila gagal/dibatalkan.</summary>
+    private void RelaunchElevated(string extraArgs, Action? cancelled = null)
+    {
+        try
         {
-            try
-            {
-                var (file, args) = AppPaths.LaunchCommand("--elevated --tab=" + current);
-                if (Process.Start(new ProcessStartInfo(file, args) { UseShellExecute = true, Verb = "runas" }) != null)
-                    App.ExitApplication();
-            }
-            catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
-            {
-                Notify("Permintaan izin dibatalkan.");
-            }
-            catch (Exception ex)
-            {
-                Notify(ex.Message);
-            }
-        });
+            var (file, args) = AppPaths.LaunchCommand(("--elevated " + extraArgs).Trim());
+            if (Process.Start(new ProcessStartInfo(file, args) { UseShellExecute = true, Verb = "runas" }) != null)
+                App.ExitApplication();
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            cancelled?.Invoke();
+            Notify("Permintaan izin dibatalkan.");
+        }
+        catch (Exception ex)
+        {
+            cancelled?.Invoke();
+            Notify(ex.Message);
+        }
     }
 
     protected override string? Badge(string key) => key switch
