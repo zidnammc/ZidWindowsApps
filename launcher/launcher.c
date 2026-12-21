@@ -54,9 +54,12 @@ static int read_hklm_string(const wchar_t *subkey, const wchar_t *value, wchar_t
 
 static int use_root(const wchar_t *root, wchar_t *out, size_t cap)
 {
-    wchar_t fxr[MAX_PATH];
-    if (swprintf(fxr, MAX_PATH, L"%ls\\host\\fxr", root) < 0 || !is_dir(fxr)) return 0;
-    wcsncpy(out, root, cap - 1);
+    wchar_t full[MAX_PATH], fxr[MAX_PATH];
+    /* Path absolut: LoadLibraryExW dengan LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR menolak path relatif. */
+    DWORD n = GetFullPathNameW(root, MAX_PATH, full, NULL);
+    if (n == 0 || n >= MAX_PATH) return 0;
+    if (swprintf(fxr, MAX_PATH, L"%ls\\host\\fxr", full) < 0 || !is_dir(fxr)) return 0;
+    wcsncpy(out, full, cap - 1);
     out[cap - 1] = 0;
     return 1;
 }
