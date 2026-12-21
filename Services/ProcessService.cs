@@ -39,18 +39,28 @@ public static class ProcessService
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern bool QueryFullProcessImageNameW(IntPtr process, int flags, StringBuilder text, ref int size);
 
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool TerminateProcess(IntPtr process, uint exitCode);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
+
+    private const uint ProcessTerminate = 0x0001, Synchronize = 0x00100000, WaitObject0 = 0;
+
     /// <summary>Jauh lebih andal daripada Process.MainModule (tidak gagal pada proses 32/64-bit lain atau tanpa hak penuh).</summary>
     public static string GetImagePath(int pid)
     {
         var handle = OpenProcess(ProcessQueryLimitedInformation, false, pid);
         if (handle == IntPtr.Zero) return "";
-        try
-        {
-            var sb = new StringBuilder(1024);
-            int size = sb.Capacity;
-            return QueryFullProcessImageNameW(handle, 0, sb, ref size) ? sb.ToString() : "";
-        }
+        try { return GetImagePath(handle); }
         finally { CloseHandle(handle); }
+    }
+
+    private static string GetImagePath(IntPtr handle)
+    {
+        var sb = new StringBuilder(1024);
+        int size = sb.Capacity;
+        return QueryFullProcessImageNameW(handle, 0, sb, ref size) ? sb.ToString() : "";
     }
 
     private static string GetPublisher(string path)
@@ -206,8 +216,10 @@ public static class ProcessService
     /// <summary>
     /// Menghentikan paksa (beserta tree) semua proses yang file exe-nya berada di salah satu folder.
     /// Proses inti Windows dan aplikasi ini sendiri dilewati. Mengembalikan nama proses yang gagal dihentikan.
+    /// allow: bila diisi, hanya proses yang lolos yang dihentikan, tanpa tree (proses anak bisa saja berhak lebih tinggi).
+    /// Pemeriksaan dan penghentian memakai handle yang sama, jadi PID yang dipakai ulang tidak ikut terhenti.
     /// </summary>
-    public static List<string> KillProcessesUnder(IEnumerable<string> folders)
+    public static List<string> KillProcessesUnder(IEnumerable<string> folders, Func<IntPtr, bool>? allow = null)
     {
         var roots = folders.Where(f => !string.IsNullOrWhiteSpace(f) && !PathGuard.IsProtected(f)).ToList();
         var failed = new List<string>();
@@ -228,10 +240,28 @@ public static class ProcessService
                 }
                 catch { continue; }
 
-                try { ForceKill(p.Id, tree: true, name); }
+                try
+                {
+                    if (allow == null) ForceKill(p.Id, tree: true, name);
+                    else KillIfAllowed(p.Id, roots, allow);
+                }
                 catch (Exception ex) { failed.Add($"{name} (PID {p.Id}): {ex.Message}"); }
             }
         }
         return failed;
+    }
+
+    private static void KillIfAllowed(int pid, List<string> roots, Func<IntPtr, bool> allow)
+    {
+        var handle = OpenProcess(ProcessQueryLimitedInformation | ProcessTerminate | Synchronize, false, pid);
+        if (handle == IntPtr.Zero) return;
+        try
+        {
+            var path = GetImagePath(handle);
+            if (path.Length == 0 || !roots.Any(r => PathGuard.IsUnder(path, r)) || !allow(handle)) return;
+            if (!TerminateProcess(handle, 1)) throw new Win32Exception();
+            if (WaitForSingleObject(handle, 5000) != WaitObject0) throw new TimeoutException("Proses belum berhenti setelah dihentikan paksa.");
+        }
+        finally { CloseHandle(handle); }
     }
 }

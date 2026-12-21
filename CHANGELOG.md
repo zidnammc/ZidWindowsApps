@@ -3,6 +3,17 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Security
+
+- **Per-user (HKCU) uninstallers no longer run as Administrator.** Any program running as the
+  user can edit `HKCU\...\Uninstall`, so when ZidWindowsApps runs as Administrator the uninstaller of
+  an HKCU entry is now started with the desktop user's own (non-elevated) token instead of inheriting
+  the admin token; it is refused if that user's desktop session cannot be found. For HKCU entries,
+  services are no longer stopped and only processes the user could stop without admin rights are
+  killed, so a crafted `InstallLocation` cannot be used to stop other products.
+
 ## [1.6.1-beta] — 2026-12-09
 
 ### Added
