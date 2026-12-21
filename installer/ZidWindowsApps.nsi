@@ -154,7 +154,7 @@ Section "${APP_NAME} (wajib)" SecMain
   SetOutPath "$INSTDIR"
 
   ; tutup instance lama agar file tidak terkunci (upgrade)
-  nsExec::Exec 'taskkill /F /IM "${APP_EXE}"'
+  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM "${APP_EXE}"'
   Pop $0
   Sleep 400
 
@@ -207,12 +207,12 @@ FunctionEnd
 ; ------------------------------------------------------------------ uninstall
 Section "Uninstall"
   SetRegView 64
-  nsExec::Exec 'taskkill /F /IM "${APP_EXE}"'
+  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM "${APP_EXE}"'
   Pop $0
   Sleep 400
 
   ; hapus jadwal pembersihan yang dibuat aplikasi
-  nsExec::Exec 'schtasks /Delete /TN "${TASK_NAME}" /F'
+  nsExec::Exec '"$SYSDIR\schtasks.exe" /Delete /TN "${TASK_NAME}" /F'
   Pop $0
 
 !ifdef SELF_CONTAINED
