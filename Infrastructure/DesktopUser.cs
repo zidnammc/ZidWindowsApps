@@ -106,10 +106,10 @@ public static class DesktopUser
     /// Proses milik pengguna ini yang juga bisa dihentikan tanpa hak Administrator: bukan milik akun lain/SYSTEM dan tidak
     /// dielevasi (kecuali shell pengguna sendiri berjalan elevated, yaitu UAC nonaktif).
     /// </summary>
-    public static bool CanControl(int pid)
+    /// <param name="process">Handle proses (minimal PROCESS_QUERY_LIMITED_INFORMATION) yang juga dipakai untuk menghentikannya.</param>
+    public static bool CanControl(IntPtr process)
     {
-        var token = OpenProcessTokenOf(pid, TokenQuery);
-        if (token == IntPtr.Zero) return false;
+        if (!OpenProcessToken(process, TokenQuery, out var token)) return false;
         try
         {
             if (TokenUser(token) is not { } owner || owner != WindowsIdentity.GetCurrent().User) return false;
