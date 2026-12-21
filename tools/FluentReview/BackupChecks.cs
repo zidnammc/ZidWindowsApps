@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text;
 using Microsoft.Win32;
 using ZidWindowsApps;
 
@@ -65,6 +66,13 @@ static partial class Review
             Assert(BackupService.Restore(regEntry, out var restoreError), "Pulihkan registry: " + restoreError);
             using (var key = Registry.CurrentUser.OpenSubKey(regKey)) Assert((key?.GetValue("Marker") as string) == "restore-me", "Key fixture kembali setelah dipulihkan");
 
+            // Cadangan HKCU yang disisipi key HKLM (mis. oleh program tanpa hak admin) harus ditolak seluruhnya.
+            var tampered = Path.Combine(AppPaths.RegistryBackupDirectory, "20990101-000000-" + tag + "-tampered.reg");
+            File.WriteAllText(tampered, File.ReadAllText(regEntry.Path) + "\r\n[HKEY_LOCAL_MACHINE\\SOFTWARE\\" + tag + "Evil]\r\n\"x\"=\"y\"\r\n", Encoding.Unicode);
+            var tamperedEntry = BackupService.List().First(e => e.Path.Equals(tampered, StringComparison.OrdinalIgnoreCase));
+            Assert(!tamperedEntry.NeedsAdmin && !BackupService.Restore(tamperedEntry, out var tamperError) && tamperError.Contains("di luar"), "Cadangan dengan key HKLM tambahan ditolak");
+            using (var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\" + tag + "Evil")) Assert(key == null, "Key HKLM sisipan tidak dibuat");
+
             // ---------------- pulihkan cadangan scheduled task
             var created = SystemTool.Run("schtasks.exe", 30000, "/Create", "/TN", task, "/TR", "cmd.exe /c exit", "/SC", "ONCE", "/ST", "23:59", "/F");
             Assert(created.Code == 0, "Task fixture: " + created.Output);
@@ -79,7 +87,7 @@ static partial class Review
             File.SetLastWriteTimeUtc(oldBackup, DateTime.UtcNow.AddDays(-(BackupService.RetentionDays + 1)));
             Assert(BackupService.CleanupOld() >= 1 && !File.Exists(oldBackup) && File.Exists(regEntry.Path) && File.Exists(taskEntry.Path), "Retensi 30 hari");
             Assert(!BackupService.Restore(regEntry with { Path = Path.Combine(Path.GetTempPath(), "luar.reg") }, out _), "File di luar folder cadangan ditolak");
-            Console.WriteLine("PASS cadangan: pulihkan .reg dan task .xml, file > 30 hari dihapus, file di luar folder cadangan ditolak");
+            Console.WriteLine("PASS cadangan: pulihkan .reg dan task .xml, file > 30 hari dihapus, file di luar folder cadangan dan key sisipan ditolak");
         }
         finally
         {
