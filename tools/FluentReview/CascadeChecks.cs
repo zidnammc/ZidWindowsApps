@@ -127,17 +127,27 @@ static partial class Review
                    !LeftoverService.NeedsAdmin(new LeftoverItem { Kind = LeftoverKind.RegistryKey, Target = @"Software\Vendor" }), "NeedsAdmin");
 
             // ---------------- file pending untuk instance Administrator
-            LeftoverService.SavePending(new PendingUninstall { Phase = PendingUninstall.PhaseLeftovers, App = app, Folders = { install }, Executables = { "zlcexe" }, Mode = LeftoverScanMode.Mendalam, Selected = { "Folder|U|x|" } });
-            var pending = LeftoverService.TakePending(out var notice);
+            var hash = LeftoverService.SavePending(new PendingUninstall { Phase = PendingUninstall.PhaseLeftovers, App = app, Folders = { install }, Executables = { "zlcexe" }, Mode = LeftoverScanMode.Mendalam, Selected = { "Folder|U|x|" } });
+            var pending = LeftoverService.TakePending(hash, out var notice);
             Assert(pending != null && pending.App.Name == app.Name && pending.App.RegistrySubKey == app.RegistrySubKey && pending.Mode == LeftoverScanMode.Mendalam &&
                    pending.Folders.Single() == install && pending.Selected.Single() == "Folder|U|x|" && notice.Length == 0, "Pending bolak-balik");
-            Assert(!File.Exists(AppPaths.PendingUninstallFile) && LeftoverService.TakePending(out _) == null, "Pending dihapus setelah dibaca");
-            LeftoverService.SavePending(new PendingUninstall { App = app });
+            Assert(!File.Exists(AppPaths.PendingUninstallFile) && LeftoverService.TakePending(hash, out _) == null, "Pending dihapus setelah dibaca");
+            hash = LeftoverService.SavePending(new PendingUninstall { App = app });
             var stale = JsonSerializer.Deserialize<PendingUninstall>(File.ReadAllText(AppPaths.PendingUninstallFile))!;
             stale.CreatedUtc = DateTime.UtcNow.AddHours(-1);
-            File.WriteAllText(AppPaths.PendingUninstallFile, JsonSerializer.Serialize(stale));
-            Assert(LeftoverService.TakePending(out _) == null && !File.Exists(AppPaths.PendingUninstallFile), "Pending kedaluwarsa ditolak dan dihapus");
-            Console.WriteLine("PASS whitelist ProgID, NeedsAdmin, file pending (bolak-balik, sekali baca, kedaluwarsa)");
+            var staleBytes = JsonSerializer.SerializeToUtf8Bytes(stale);
+            File.WriteAllBytes(AppPaths.PendingUninstallFile, staleBytes);
+            Assert(LeftoverService.TakePending(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(staleBytes)), out _) == null && !File.Exists(AppPaths.PendingUninstallFile), "Pending kedaluwarsa ditolak dan dihapus");
+            // File diganti program lain setelah ditulis (mis. selama prompt UAC): hash dari command line tidak cocok.
+            hash = LeftoverService.SavePending(new PendingUninstall { Phase = PendingUninstall.PhaseLeftovers, App = app, Folders = { install } });
+            var forged = JsonSerializer.Deserialize<PendingUninstall>(File.ReadAllText(AppPaths.PendingUninstallFile))!;
+            forged.Folders = new List<string> { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "AcmeSecurity") };
+            forged.Selected = new List<string> { "Folder|U|x|" };
+            File.WriteAllText(AppPaths.PendingUninstallFile, JsonSerializer.Serialize(forged));
+            Assert(LeftoverService.TakePending(hash, out _) == null && !File.Exists(AppPaths.PendingUninstallFile), "Pending yang diubah ditolak dan dihapus");
+            LeftoverService.SavePending(new PendingUninstall { App = app });
+            Assert(LeftoverService.TakePending(null, out _) == null && !File.Exists(AppPaths.PendingUninstallFile), "Pending tanpa hash ditolak");
+            Console.WriteLine("PASS whitelist ProgID, NeedsAdmin, file pending (bolak-balik, sekali baca, kedaluwarsa, diubah, tanpa hash)");
         }
         finally
         {

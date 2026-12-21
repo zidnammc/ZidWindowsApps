@@ -107,9 +107,9 @@ internal sealed partial class LiveWindow
                 ActionButton("Lanjut tanpa Admin", () => ContinueUninstall(app)),
                 ActionButton("Buka ulang sebagai Admin", () =>
                 {
-                    LeftoverService.SavePending(new PendingUninstall { Phase = PendingUninstall.PhaseUninstall, App = app });
+                    var hash = LeftoverService.SavePending(new PendingUninstall { Phase = PendingUninstall.PhaseUninstall, App = app });
                     CloseOverlay();
-                    RelaunchElevated("--tab=uninstaller --resume-uninstall", LeftoverService.DeletePending);
+                    RelaunchElevated("--tab=uninstaller --resume-uninstall " + PendingArgument + hash, LeftoverService.DeletePending);
                 }, "primary"));
             return;
         }
@@ -455,7 +455,7 @@ internal sealed partial class LiveWindow
             buttons.Add(ActionButton("Buka ulang sebagai Admin", () =>
             {
                 var (folders, executables) = LeftoverService.GetFingerprint(app);
-                LeftoverService.SavePending(new PendingUninstall
+                var hash = LeftoverService.SavePending(new PendingUninstall
                 {
                     Phase = PendingUninstall.PhaseLeftovers,
                     App = app,
@@ -466,7 +466,7 @@ internal sealed partial class LiveWindow
                     Selected = leftovers.Where(i => i.Selected).Select(i => i.Id).ToList(),
                 });
                 CloseOverlay();
-                RelaunchElevated("--tab=uninstaller --resume-uninstall", LeftoverService.DeletePending);
+                RelaunchElevated("--tab=uninstaller --resume-uninstall " + PendingArgument + hash, LeftoverService.DeletePending);
             }, "primary"));
         }
         else
@@ -529,9 +529,12 @@ internal sealed partial class LiveWindow
 
     // ------------------------------------------------------------------ lanjut sebagai Administrator
 
+    private const string PendingArgument = "--pending=";
+
     private async Task ResumeUninstall()
     {
-        var pending = LeftoverService.TakePending(out var notice);
+        var hash = Environment.GetCommandLineArgs().FirstOrDefault(a => a.StartsWith(PendingArgument, StringComparison.Ordinal))?.Substring(PendingArgument.Length);
+        var pending = LeftoverService.TakePending(hash, out var notice);
         if (pending == null)
         {
             Notify("Uninstall tertunda tidak ditemukan atau sudah lewat 15 menit.");
