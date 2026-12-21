@@ -3,6 +3,18 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Security
+
+- **The pending file handed to the Administrator instance could be swapped.** It lives in
+  `%LOCALAPPDATA%\ZidWindowsApps`, which any program running as the same user can write, so a
+  program without Administrator rights could replace it while the UAC prompt was open and make the
+  Administrator instance offer (already ticked) another app's folders, registry keys and services.
+  The SHA-256 of the file is now passed on the elevated instance's command line, which other
+  programs cannot change; a file that does not match, or a launch without the hash, is refused and
+  deleted.
+
 ## [1.6.1-beta] — 2026-12-09
 
 ### Added

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text.Json;
 
@@ -179,12 +180,18 @@ public static partial class LeftoverService
         Fingerprints.AddOrUpdate(app, print);
     }
 
-    public static void SavePending(PendingUninstall pending)
+    /// <summary>
+    /// Menulis file pending dan mengembalikan SHA-256 isinya. Hash ini wajib dikirim lewat argumen command line instance
+    /// Administrator (yang tidak bisa diubah program lain) karena file di LocalAppData bisa ditulis ulang tanpa hak admin.
+    /// </summary>
+    public static string SavePending(PendingUninstall pending)
     {
         pending.UserSid = CurrentSid();
         pending.CreatedUtc = DateTime.UtcNow;
         Directory.CreateDirectory(AppPaths.DataDirectory);
-        File.WriteAllText(AppPaths.PendingUninstallFile, JsonSerializer.Serialize(pending));
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(pending);
+        File.WriteAllBytes(AppPaths.PendingUninstallFile, bytes);
+        return Convert.ToHexString(SHA256.HashData(bytes));
     }
 
     public static void DeletePending()
@@ -194,17 +201,21 @@ public static partial class LeftoverService
     }
 
     /// <summary>
-    /// Membaca lalu langsung menghapus file pending. Ditolak bila lebih dari 15 menit. Isinya hanya identitas aplikasi,
-    /// jejak dan centang: daftar leftover selalu dipindai ulang oleh instance yang membaca.
+    /// Membaca lalu langsung menghapus file pending. Ditolak bila isinya tidak cocok dengan <paramref name="expectedHash"/>
+    /// (hash dari argumen command line, lihat <see cref="SavePending"/>) atau lebih dari 15 menit. Isinya hanya identitas
+    /// aplikasi, jejak dan centang: daftar leftover selalu dipindai ulang oleh instance yang membaca.
     /// </summary>
-    public static PendingUninstall? TakePending(out string notice)
+    public static PendingUninstall? TakePending(string? expectedHash, out string notice)
     {
         notice = "";
         try
         {
             if (!File.Exists(AppPaths.PendingUninstallFile)) return null;
-            var pending = JsonSerializer.Deserialize<PendingUninstall>(File.ReadAllText(AppPaths.PendingUninstallFile));
+            // Dibaca sekali: byte yang diperiksa hash-nya adalah byte yang sama yang dipakai.
+            var bytes = File.ReadAllBytes(AppPaths.PendingUninstallFile);
             DeletePending();
+            if (!MatchesHash(bytes, expectedHash)) return null;
+            var pending = JsonSerializer.Deserialize<PendingUninstall>(bytes);
             if (pending == null) return null;
             var age = DateTime.UtcNow - pending.CreatedUtc;
             if (age > PendingLifetime || age < TimeSpan.FromMinutes(-1)) return null;
@@ -218,5 +229,14 @@ public static partial class LeftoverService
             DeletePending();
             return null;
         }
+    }
+
+    private static bool MatchesHash(byte[] content, string? expectedHash)
+    {
+        if (string.IsNullOrEmpty(expectedHash) || expectedHash.Length != SHA256.HashSizeInBytes * 2) return false;
+        byte[] expected;
+        try { expected = Convert.FromHexString(expectedHash); }
+        catch (FormatException) { return false; }
+        return CryptographicOperations.FixedTimeEquals(SHA256.HashData(content), expected);
     }
 }
