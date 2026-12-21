@@ -84,7 +84,7 @@ public static class BackupService
     {
         foreach (var line in File.ReadLines(file).Take(50))
             if (line.StartsWith('[') && line.TrimEnd().EndsWith(']'))
-                return line.Trim().Trim('[', ']');
+                return line.Trim()[1..^1];
         return "";
     }
 
