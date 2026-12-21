@@ -206,8 +206,9 @@ public static class ProcessService
     /// <summary>
     /// Menghentikan paksa (beserta tree) semua proses yang file exe-nya berada di salah satu folder.
     /// Proses inti Windows dan aplikasi ini sendiri dilewati. Mengembalikan nama proses yang gagal dihentikan.
+    /// allow: bila diisi, hanya PID yang lolos yang dihentikan, tanpa tree (proses anak bisa saja berhak lebih tinggi).
     /// </summary>
-    public static List<string> KillProcessesUnder(IEnumerable<string> folders)
+    public static List<string> KillProcessesUnder(IEnumerable<string> folders, Func<int, bool>? allow = null)
     {
         var roots = folders.Where(f => !string.IsNullOrWhiteSpace(f) && !PathGuard.IsProtected(f)).ToList();
         var failed = new List<string>();
@@ -225,10 +226,11 @@ public static class ProcessService
                     if (CriticalNames.Contains(name)) continue;
                     var path = GetImagePath(p.Id);
                     if (path.Length == 0 || !roots.Any(r => PathGuard.IsUnder(path, r))) continue;
+                    if (allow != null && !allow(p.Id)) continue;
                 }
                 catch { continue; }
 
-                try { ForceKill(p.Id, tree: true, name); }
+                try { ForceKill(p.Id, tree: allow == null, name); }
                 catch (Exception ex) { failed.Add($"{name} (PID {p.Id}): {ex.Message}"); }
             }
         }

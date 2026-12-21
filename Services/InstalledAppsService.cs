@@ -194,16 +194,22 @@ ConvertTo-Json -Compress";
         if (!File.Exists(file)) throw new FileNotFoundException($"Uninstaller tidak ditemukan: {file}");
         if (IsDriveRootFile(file)) throw new InvalidOperationException($"Uninstaller di root drive ditolak: {file}");
 
-        // Entri HKCU bisa ditulis program apa pun tanpa hak admin: jangan pernah dielevasi.
+        // Entri HKCU bisa ditulis program apa pun tanpa hak admin: jangan pernah dijalankan dengan token Administrator,
+        // baik lewat permintaan elevasi maupun karena mewarisi token instance Admin ini.
+        var workingDirectory = Path.GetDirectoryName(file) ?? "";
+        if (IsUserEntry(app) && Admin.IsAdministrator) return DesktopUser.Start(file, args, workingDirectory);
         var elevate = !Admin.IsAdministrator && app.RegistryView.StartsWith("HKLM", StringComparison.Ordinal);
         var psi = new ProcessStartInfo(file, args)
         {
             UseShellExecute = true,
             Verb = elevate ? "runas" : "",
-            WorkingDirectory = Path.GetDirectoryName(file) ?? "",
+            WorkingDirectory = workingDirectory,
         };
         return Process.Start(psi);
     }
+
+    /// <summary>Entri uninstall per-pengguna (HKCU): isinya bisa diubah program apa pun milik pengguna tanpa hak admin.</summary>
+    private static bool IsUserEntry(InstalledApp app) => app.RegistryView == "HKCU";
 
     public static bool IsStillInstalled(InstalledApp app)
     {
@@ -328,9 +334,15 @@ ConvertTo-Json -Compress";
     {
         var folders = InstallFolders(app);
         if (folders.Count == 0) return;
-        foreach (var service in WindowsServices.GetWin32Services().Where(s => folders.Any(f => PathGuard.IsUnder(s.Executable, f))))
-            SystemTool.Run("sc.exe", 15000, "stop", service.Name);
-        var failed = ProcessService.KillProcessesUnder(folders);
+        // Folder dari entri HKCU tidak tepercaya (bisa menunjuk ke folder produk lain): service tidak dihentikan dan hanya
+        // proses yang juga bisa dihentikan pengguna tanpa hak admin yang dihentikan.
+        var userEntry = IsUserEntry(app);
+        if (!userEntry)
+        {
+            foreach (var service in WindowsServices.GetWin32Services().Where(s => folders.Any(f => PathGuard.IsUnder(s.Executable, f))))
+                SystemTool.Run("sc.exe", 15000, "stop", service.Name);
+        }
+        var failed = ProcessService.KillProcessesUnder(folders, userEntry ? DesktopUser.CanControl : null);
         if (failed.Count > 0) App.Logger.Write("Uninstall: proses gagal dihentikan: " + string.Join("; ", failed));
     }
 
