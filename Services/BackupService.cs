@@ -153,7 +153,12 @@ public static class BackupService
         if (!Admin.IsAdministrator)
         {
             var (code, output) = SystemTool.Run("reg.exe", 30000, "export", key, backup, "/y", "/reg:64");
-            if (code == 0 && File.Exists(backup)) return true;
+            if (code == 0 && File.Exists(backup))
+            {
+                if (new FileInfo(backup).Length <= MaxBackupBytes) return true;
+                error = "Cadangan terlalu besar untuk dipulihkan nanti.";
+                return false;
+            }
             error = output;
             return false;
         }
@@ -165,6 +170,11 @@ public static class BackupService
             if (code != 0)
             {
                 error = output;
+                return false;
+            }
+            if (new FileInfo(staging).Length > MaxBackupBytes)
+            {
+                error = "Cadangan terlalu besar untuk dipulihkan nanti.";
                 return false;
             }
             var bytes = File.ReadAllBytes(staging);
