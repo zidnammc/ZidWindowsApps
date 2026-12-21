@@ -307,8 +307,13 @@ public static class BackupService
             error = "Memulihkan key HKLM atau service butuh hak Administrator.";
             return false;
         }
-        // HKCU\Software\Policies hanya bisa ditulis Administrator, jadi diperlakukan seperti HKLM.
-        if (Admin.IsAdministrator && !trusted && (needsAdmin || target.StartsWith(@"HKEY_CURRENT_USER\Software\Policies", StringComparison.OrdinalIgnoreCase)))
+        // HKCU\Software\Policies hanya bisa ditulis Administrator, jadi diperlakukan seperti HKLM, termasuk bila
+        // target adalah induknya (mis. HKCU\Software) karena subkey Policies ikut diimpor.
+        const string policies = @"HKEY_CURRENT_USER\Software\Policies";
+        var touchesPolicies = target.Equals(policies, StringComparison.OrdinalIgnoreCase)
+                              || target.StartsWith(policies + "\\", StringComparison.OrdinalIgnoreCase)
+                              || policies.StartsWith(target + "\\", StringComparison.OrdinalIgnoreCase);
+        if (Admin.IsAdministrator && !trusted && (needsAdmin || touchesPolicies))
         {
             error = UntrustedForAdmin;
             return false;
