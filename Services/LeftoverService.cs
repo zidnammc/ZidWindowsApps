@@ -825,9 +825,10 @@ ConvertTo-Json -Compress";
     private static bool ExportKey(bool hklm, string subKey, out string error)
     {
         var backup = BackupFile((hklm ? "HKLM-" : "HKCU-") + subKey, ".reg");
-        var (code, output) = SystemTool.Run("reg.exe", 30000, "export", (hklm ? "HKLM\\" : "HKCU\\") + subKey, backup, "/y", "/reg:64");
-        error = code == 0 && File.Exists(backup) ? "" : "Cadangan registry gagal dibuat, item tidak dihapus. " + output;
-        return error.Length == 0;
+        error = "";
+        if (BackupService.ExportRegistry((hklm ? "HKLM\\" : "HKCU\\") + subKey, backup, out var output)) return true;
+        error = "Cadangan registry gagal dibuat, item tidak dihapus. " + output;
+        return false;
     }
 
     private static bool RemoveRegistryKey(LeftoverItem item, out string error)
@@ -895,7 +896,7 @@ ConvertTo-Json -Compress";
             error = "Task tidak dapat dibaca (mungkin sudah terhapus atau butuh hak Administrator): " + xml;
             return false;
         }
-        File.WriteAllText(BackupFile("task-" + item.Target, ".xml"), xml, Encoding.Unicode);
+        BackupService.SaveTask(BackupFile("task-" + item.Target, ".xml"), xml);
         var (deleted, output) = SystemTool.Run("schtasks.exe", 30000, "/Delete", "/TN", item.Target, "/F");
         if (deleted != 0) error = "Gagal menghapus task: " + output;
         return deleted == 0;

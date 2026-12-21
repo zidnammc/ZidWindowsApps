@@ -3,6 +3,16 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Security
+
+- Restoring a registry/task backup now checks the whole file: a `.reg` backup is rejected if it holds any
+  key outside its listed key. Backups made as Administrator have their SHA-256 recorded under
+  `HKLM\SOFTWARE\ZidWindowsApps\TrustedBackups`; when running as Administrator, HKLM/service/task backups
+  are only restored if their hash matches, so files dropped in `%LOCALAPPDATA%` by a non-admin program
+  can no longer write HKLM or create SYSTEM tasks.
+
 ## [1.6.1-beta] — 2026-12-09
 
 ### Added
