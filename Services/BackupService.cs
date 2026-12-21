@@ -112,19 +112,20 @@ public static class BackupService
         stream.Write(bytes);
     }
 
+    /// <summary>Satu value per file cadangan: nama = path lengkap, data = SHA-256 isinya.</summary>
     private static void Trust(byte[] bytes, string backup)
     {
         using var key = Registry.LocalMachine.CreateSubKey(TrustedBackupsKey, writable: true)
                         ?? throw new IOException("Catatan cadangan tidak dapat dibuat.");
-        key.SetValue(Hash(bytes), backup);
+        key.SetValue(Path.GetFullPath(backup), Hash(bytes));
     }
 
-    private static bool IsTrusted(byte[] bytes)
+    private static bool IsTrusted(string backup, byte[] bytes)
     {
         try
         {
             using var key = Registry.LocalMachine.OpenSubKey(TrustedBackupsKey);
-            return key?.GetValue(Hash(bytes)) != null;
+            return key?.GetValue(Path.GetFullPath(backup)) is string hash && hash.Equals(Hash(bytes), StringComparison.OrdinalIgnoreCase);
         }
         catch { return false; }
     }
@@ -137,7 +138,7 @@ public static class BackupService
             using var key = Registry.LocalMachine.OpenSubKey(TrustedBackupsKey, writable: true);
             if (key == null) return;
             foreach (var name in key.GetValueNames())
-                if (key.GetValue(name) is not string file || !File.Exists(file))
+                if (!File.Exists(name))
                     key.DeleteValue(name, false);
         }
         catch { }
@@ -279,7 +280,7 @@ public static class BackupService
             error = "File cadangan tidak dapat dibaca: " + ex.Message;
             return false;
         }
-        var trusted = IsTrusted(bytes);
+        var trusted = IsTrusted(entry.Path, bytes);
         if (entry.IsTask)
         {
             if (!entry.Target.StartsWith('\\') || entry.Target.StartsWith(@"\Microsoft\", StringComparison.OrdinalIgnoreCase) || entry.Target.Contains('"'))
